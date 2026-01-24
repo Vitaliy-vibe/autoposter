@@ -1,0 +1,42 @@
+{
+  "name": "smm-phoenix",
+  "version": "0.1.0",
+  "description": "SMM Phoenix - Десктопное приложение для автопостинга в социальные сети",
+  "main": "main/index.js",
+  "scripts": {
+    "start": "unset ELECTRON_RUN_AS_NODE && node_modules/electron/dist/electron .",
+    "dev": "concurrently \"npm run dev:renderer\" \"wait-on http://localhost:3000 && npm start\"",
+    "dev:renderer": "cd renderer && npm start",
+    "build": "cd renderer && npm run build",
+    "build:app": "npm run build && electron-builder"
+  },
+  "keywords": [
+    "electron",
+    "react",
+    "smm",
+    "social-media",
+    "autoposting"
+  ],
+  "author": "SMM Phoenix Team",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "electron-builder": "^24.9.1",
+    "wait-on": "^7.2.0"
+  },
+  "build": {
+    "appId": "com.smmphoenix.app",
+    "productName": "SMM Phoenix",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main/**/*",
+      "renderer/build/**/*",
+      "package.json"
+    ]
+  },
+  "dependencies": {
+    "electron": "^26.0.0"
+  }
+}
