@@ -484,6 +484,62 @@ graph TD
 
 ## Документация архитектурных решений
 
+### MVP Steps — Статус реализации
+
+#### ШАГ 1: Базовая архитектура ✅
+- Создана базовая структура проекта Electron + React
+- Реализована архитектура main/preload/renderer
+- Настроена базовая навигация и IPC коммуникация
+
+#### ШАГ 2: Навигация и экраны ✅
+- Реализованы основные экраны: Dashboard, Posts, Planner, Settings
+- Создана навигация через Sidebar
+- Реализован Header с информацией о приложении
+
+#### ШАГ 3: Mock-посты + файлы ✅
+- Создана модель mock-постов
+- Реализован интерфейс для управления постами
+- Добавлена работа с файлами (загрузка, предпросмотр)
+
+#### ШАГ 4: Mock-планировщик ✅
+- Реализован планировщик постов (scheduled → ready)
+- Создан календарь для планирования
+- Добавлена логика перевода постов в статус "ready"
+
+#### ШАГ 5: Tray + Background Mode ✅
+- Реализован Tray Icon в системном трее
+- Добавлено контекстное меню (Показать/Скрыть, Выход)
+- Реализован Background Mode — приложение продолжает работать при закрытии окна
+- Добавлена функция toggleWindow() для управления видимостью окна
+- Изменён обработчик window-all-closed для работы в фоне
+
+**Изменённые файлы в ШАГЕ 5:**
+- [`main/index.js`](../main/index.js) — добавлена логика Tray и Background Mode
+
+#### ШАГ 6: Конвертация файлов (Mock) ✅
+- Создан отдельный сервис [`converter-service.js`](../main/converter-service.js) для mock-конвертации
+- Расширена модель Attachment полями: `prepared`, `preparedAt`, `prepareStatus`
+- Добавлены IPC обработчики `converter:prepare` и `converter:reset` в main process
+- Добавлены методы `converter.prepare()` и `converter.reset()` в preload API
+- Реализована логика конвертации с mock-задержкой 1-3 секунды
+- Добавлено логирование этапов конвертации с префиксом `[Converter]`
+- Обновлён [`AppContext.js`](../renderer/src/context/AppContext.js) с состоянием posts и методом `prepareAttachments`
+- Обновлён компонент [`Posts.js`](../renderer/src/components/Posts.js) с индикаторами подготовки файлов (⏳ / ✅)
+- Обновлён компонент [`Planner.js`](../renderer/src/components/Planner.js) с индикаторами подготовки файлов
+- При переводе поста в статус `ready` автоматически запускается конвертация attachments
+
+**Новые файлы в ШАГЕ 6:**
+- [`main/converter-service.js`](../main/converter-service.js) — сервис mock-конвертации файлов
+
+**Изменённые файлы в ШАГЕ 6:**
+- [`main/index.js`](../main/index.js) — добавлены IPC обработчики для конвертации
+- [`main/preload.js`](../main/preload.js) — добавлены методы converter API
+- [`renderer/src/context/AppContext.js`](../renderer/src/context/AppContext.js) — добавлено состояние posts и методы управления
+- [`renderer/src/components/Posts.js`](../renderer/src/components/Posts.js) — добавлены индикаторы подготовки файлов
+- [`renderer/src/components/Posts.css`](../renderer/src/components/Posts.css) — добавлены стили для нового UI
+- [`renderer/src/components/Planner.js`](../renderer/src/components/Planner.js) — добавлены индикаторы подготовки файлов
+- [`renderer/src/components/Planner.css`](../renderer/src/components/Planner.css) — добавлены стили для нового UI
+
 ### 1. Выбор Electron + React для десктопного приложения
 
 Electron был выбран для создания десктопного приложения, поскольку он позволяет использовать веб-технологии (HTML, CSS, JavaScript) для разработки кроссплатформенных приложений. React используется для создания реактивного пользовательского интерфейса с возможностью переиспользования компонентов.
