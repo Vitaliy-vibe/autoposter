@@ -1,26 +1,43 @@
-import React from 'react';
-import './Posts.css';
+import React, { useEffect } from 'react';
+import { useApp } from '../context/AppContext';
+import PostForm from './posts/PostForm';
+import TaskPanel from './posts/TaskPanel';
+import './posts/posts.css';
 
+/**
+ * Основной компонент экрана «Посты»
+ * Экран делится на 2 зоны:
+ * - PostForm (левая / основная зона) - форма создания/редактирования поста
+ * - TaskPanel (правая зона) - панель выполнения задачи
+ */
 function Posts() {
+  const { isPublishing } = useApp();
+
+  // НЕ сбрасываем текущий пост при выходе с экрана
+  // Draft пост сохраняется автоматически через useEffect в PostForm.jsx
+  // Сброс происходит только после успешной публикации
+  useEffect(() => {
+    return () => {
+      if (!isPublishing) {
+        console.log('[Posts] Пропуск сброса поста - draft сохранён');
+        // НЕ вызываем resetCurrentPost здесь
+        // Draft пост остаётся в памяти для редактирования
+      } else {
+        console.log('[Posts] Пропуск сброса поста - публикация в процессе');
+      }
+    };
+  }, [isPublishing]);
+
   return (
-    <div className="posts">
-      <div className="posts-header">
-        <h2>Посты</h2>
-        <p className="posts-subtitle">Управление вашими публикациями</p>
+    <div className="posts-container">
+      {/* Левая зона - PostForm */}
+      <div className="posts-main">
+        <PostForm />
       </div>
 
-      <div className="posts-content">
-        <div className="empty-state">
-          <div className="empty-icon">📝</div>
-          <h3>Нет постов</h3>
-          <p>
-            Здесь будут отображаться ваши посты для социальных сетей.
-            Создайте первый пост, чтобы начать работу.
-          </p>
-          <button className="btn-primary">
-            Создать пост
-          </button>
-        </div>
+      {/* Правая зона - TaskPanel */}
+      <div className="posts-sidebar">
+        <TaskPanel />
       </div>
     </div>
   );

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Авторизация Одноклассники</title>
+    <script src="https://unpkg.com/@vkid/sdk@latest/dist/vkid-sdk.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
+        }
+
+        .container {
+            background: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+
+        p {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .vkid-button {
+            margin: 20px auto;
+        }
+
+        .error {
+            color: #e74c3c;
+            background: #fee;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .success {
+            color: #27ae60;
+            background: #efe;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #ff6b35;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .info {
+            color: #3498db;
+            background: #eef6ff;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 12px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Авторизация Одноклассники</h1>
+        <p>Войдите через свой аккаунт Одноклассники для подключения к SMM Phoenix</p>
+        
+        <div id="vkid-auth-container"></div>
+        
+        <div class="loading" id="loading" style="display: none;">
+            <div class="spinner"></div>
+        </div>
+        
+        <div class="error" id="error"></div>
+        <div class="success" id="success"></div>
+        <div class="info" id="info"></div>
+    </div>
+
+    <script>
+        // Конфигурация VK ID
+        // App ID будет получен из переменной окружения на backend
+        let VK_ID_CONFIG = {
+            app: 'YOUR_APP_ID',
+            redirectUrl: window.location.href,
+            state: 'ok_auth_' + Date.now(),
+            scope: 'email',
+            codeVerifier: null,
+            codeChallenge: null
+        };
+
+        // Генерация code verifier для PKCE
+        function generateCodeVerifier() {
+            const array = new Uint8Array(32);
+            crypto.getRandomValues(array);
+            return btoa(String.fromCharCode.apply(null, array))
+                .replace(/\+/g, '-')
+                .replace(/\//g, '_')
+                .replace(/=+$/, '');
+        }
+
+        // Генерация code challenge для PKCE
+        async function generateCodeChallenge(verifier) {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(verifier);
+            const hash = await crypto.subtle.digest('SHA-256', data);
+            return btoa(String.fromCharCode.apply(null, new Uint8Array(hash)))
+                .replace(/\+/g, '-')
+                .replace(/\//g, '_')
+                .replace(/=+$/, '');
+        }
+
+        // Инициализация PKCE
+        async function initPKCE() {
+            const verifier = generateCodeVerifier();
+            const challenge = await generateCodeChallenge(verifier);
+            VK_ID_CONFIG.codeVerifier = verifier;
+            VK_ID_CONFIG.codeChallenge = challenge;
+            console.log('[OK Widget] PKCE инициализирован');
+        }
+
+        // Получение конфигурации с backend
+        async function fetchConfig() {
+            try {
+                const response = await fetch('/api/config/vkid');
+                if (!response.ok) {
+                    throw new Error('Не удалось получить конфигурацию');
+                }
+                const config = await response.json();
+                VK_ID_CONFIG.app = config.appId;
+                console.log('[OK Widget] Конфигурация получена:', { appId: VK_ID_CONFIG.app });
+            } catch (error) {
+                console.error('[OK Widget] Ошибка получения конфигурации:', error);
+                showError('Не удалось загрузить конфигурацию. Проверьте соединение с сервером.');
+                throw error;
+            }
+        }
+
+        // Инициализация VK ID Widget
+        function initVKIDWidget() {
+            console.log('[OK Widget] Инициализация VK ID Widget...');
+
+            // Проверяем наличие VK ID SDK
+            if (typeof VKID === 'undefined') {
+                showError('VK ID SDK не загружен. Проверьте подключение к интернету.');
+                return;
+            }
+
+            // Создаем экземпляр VK ID
+            const vkid = new VKID({
+                app: VK_ID_CONFIG.app,
+                redirectUrl: VK_ID_CONFIG.redirectUrl,
+                state: VK_ID_CONFIG.state,
+                codeVerifier: VK_ID_CONFIG.codeVerifier,
+                scope: VK_ID_CONFIG.scope
+            });
+
+            // Создаем кнопку авторизации
+            const oneTap = new VKIDOneTap({
+                containerId: 'vkid-auth-container',
+                providers: ['ok'],  // Только Одноклассники
+                scheme: 'light',
+                lang: 'ru',
+                onAuth: handleAuthSuccess,
+                onFail: handleAuthError
+            });
+
+            oneTap.render();
+            console.log('[OK Widget] VK ID Widget инициализирован');
+        }
+
+        // Обработка успешной авторизации
+        function handleAuthSuccess(payload) {
+            console.log('[OK Widget] Авторизация успешна:', payload);
+            
+            document.getElementById('loading').style.display = 'flex';
+            
+            // Отправляем результат на backend для обмена кода на токен
+            exchangeCodeForToken(payload);
+        }
+
+        // Обмен кода на токен через backend
+        async function exchangeCodeForToken(payload) {
+            try {
+                console.log('[OK Widget] Отправка данных авторизации на backend...');
+                
+                const response = await fetch('/api/auth/ok/vkid-exchange', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        code: payload.code,
+                        state: payload.state,
+                        codeVerifier: VK_ID_CONFIG.codeVerifier,
+                        redirectUrl: VK_ID_CONFIG.redirectUrl
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    console.log('[OK Widget] Токен получен успешно');
+                    showSuccess('Авторизация выполнена успешно!');
+                    
+                    // Отправляем результат в Electron (если открыто из Electron)
+                    if (window.electronAPI && window.electronAPI.sendOKAuthResult) {
+                        window.electronAPI.sendOKAuthResult({
+                            type: 'OK_AUTH_SUCCESS',
+                            version: 1,
+                            payload: {
+                                provider: 'ok',
+                                userId: data.userId,
+                                accessToken: data.accessToken,
+                                sessionSecret: data.sessionSecret || '',
+                                expiresAt: data.expiresAt,
+                                firstName: data.firstName || '',
+                                lastName: data.lastName || '',
+                                email: data.email || ''
+                            }
+                        });
+                    } else {
+                        // Если не в Electron, показываем сообщение и закрываем окно через 2 секунды
+                        setTimeout(() => {
+                            window.close();
+                        }, 2000);
+                    }
+                } else {
+                    throw new Error(data.error || 'Ошибка получения токена');
+                }
+            } catch (error) {
+                console.error('[OK Widget] Ошибка обмена кода на токен:', error);
+                showError(error.message);
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        // Обработка ошибки авторизации
+        function handleAuthError(error) {
+            console.error('[OK Widget] Ошибка авторизации:', error);
+            showError(error.message || 'Ошибка авторизации');
+        }
+
+        // Показать ошибку
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        // Показать успех
+        function showSuccess(message) {
+            const successDiv = document.getElementById('success');
+            successDiv.textContent = message;
+            successDiv.style.display = 'block';
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        // Показать информацию
+        function showInfo(message) {
+            const infoDiv = document.getElementById('info');
+            infoDiv.textContent = message;
+            infoDiv.style.display = 'block';
+        }
+
+        // Инициализация при загрузке
+        document.addEventListener('DOMContentLoaded', async () => {
+            console.log('[OK Widget] Страница загружена');
+            console.log('[OK Widget] URL:', window.location.href);
+            console.log('[OK Widget] electronAPI доступен:', typeof window.electronAPI !== 'undefined');
+            
+            try {
+                // Получаем конфигурацию с backend
+                await fetchConfig();
+                
+                // Инициализируем PKCE
+                await initPKCE();
+                
+                // Инициализируем виджет
+                initVKIDWidget();
+            } catch (error) {
+                console.error('[OK Widget] Ошибка инициализации:', error);
+            }
+        });
+
+        // Обработка сообщений от Electron
+        window.addEventListener('message', (event) => {
+            console.log('[OK Widget] Получено сообщение:', event.data);
+            
+            if (event.data.type === 'OK_AUTH_INIT') {
+                console.log('[OK Widget] Инициализация авторизации');
+                initVKIDWidget();
+            }
+        });
+
+        // Логирование доступности API
+        setTimeout(() => {
+            console.log('[OK Widget] Проверка API через 1 секунду:');
+            console.log('[OK Widget] VKID доступен:', typeof VKID !== 'undefined');
+            console.log('[OK Widget] electronAPI доступен:', typeof window.electronAPI !== 'undefined');
+        }, 1000);
+    </script>
+</body>
+</html>

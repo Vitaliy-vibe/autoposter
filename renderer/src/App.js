@@ -1,11 +1,14 @@
 import React, { useEffect } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { MediaStoreProvider } from './context/MediaStoreContext';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
 import Posts from './components/Posts';
 import Planner from './components/Planner';
 import Settings from './components/Settings';
+import Socials from './components/Socials';
+import { isElectron, isVkMiniApp, isOkMiniApp } from './utils/platform';
 import './App.css';
 
 function AppContent() {
@@ -14,9 +17,10 @@ function AppContent() {
   useEffect(() => {
     // Логирование инициализации
     console.log('[App] Компонент App смонтирован');
+    console.log('[App] Платформа:', isElectron() ? 'Electron' : isVkMiniApp() ? 'VK Mini App' : isOkMiniApp() ? 'OK Mini App' : 'Браузер');
 
-    // Проверка соединения с Electron API
-    if (window.electronAPI) {
+    // Проверка соединения с Electron API (ТОЛЬКО в Electron)
+    if (isElectron() && window.electronAPI) {
       window.electronAPI.ping()
         .then(response => {
           console.log('[App] Соединение с main process установлено:', response);
@@ -34,6 +38,8 @@ function AppContent() {
         .catch(error => {
           console.error('[App] Ошибка получения информации:', error);
         });
+    } else if (!isElectron()) {
+      console.log('[App] Запущено в браузере или Mini App (Electron API недоступен)');
     } else {
       console.warn('[App] Electron API недоступен');
     }
@@ -50,11 +56,18 @@ function AppContent() {
       case 'settings':
         return <Settings />;
       case 'social':
+        return <Socials />;
       case 'ai-chat':
       default:
         return (
           <div className="coming-soon">
-            <div className="coming-soon-icon">🚧</div>
+            <div className="coming-soon-icon">
+              <svg width="64" height="64" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M2 17L12 22L22 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                <path d="M2 12L12 17L22 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </div>
             <h3>Скоро будет доступно</h3>
             <p>Этот раздел находится в разработке</p>
           </div>
@@ -78,7 +91,9 @@ function AppContent() {
 function App() {
   return (
     <AppProvider>
-      <AppContent />
+      <MediaStoreProvider>
+        <AppContent />
+      </MediaStoreProvider>
     </AppProvider>
   );
 }

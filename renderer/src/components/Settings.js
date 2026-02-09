@@ -1,7 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
+import VKAuthStatus from './VKAuthStatus';
+import OKAuthStatus from './OKAuthStatus';
+import MaxAuthStatus from './MaxAuthStatus';
 import './Settings.css';
 
 function Settings() {
+  const [autoStart, setAutoStart] = useState(false);
+  const [minimizeToTray, setMinimizeToTray] = useState(true);
+  const [showNotifications, setShowNotifications] = useState(true);
+
   return (
     <div className="settings">
       <div className="settings-header">
@@ -11,25 +18,47 @@ function Settings() {
 
       <div className="settings-content">
         <div className="settings-section">
+          <h3>Социальные сети</h3>
+          <VKAuthStatus />
+          <OKAuthStatus />
+          <MaxAuthStatus />
+        </div>
+
+        <div className="settings-section">
           <h3>Общие настройки</h3>
           
           <div className="setting-item">
             <label className="setting-label">
-              <input type="checkbox" className="setting-checkbox" />
+              <input
+                type="checkbox"
+                className="setting-checkbox"
+                checked={autoStart}
+                onChange={(e) => setAutoStart(e.target.checked)}
+              />
               <span>Запускать при старте системы</span>
             </label>
           </div>
 
           <div className="setting-item">
             <label className="setting-label">
-              <input type="checkbox" className="setting-checkbox" checked />
+              <input
+                type="checkbox"
+                className="setting-checkbox"
+                checked={minimizeToTray}
+                onChange={(e) => setMinimizeToTray(e.target.checked)}
+              />
               <span>Сворачивать в трей</span>
             </label>
           </div>
 
           <div className="setting-item">
             <label className="setting-label">
-              <input type="checkbox" className="setting-checkbox" checked />
+              <input
+                type="checkbox"
+                className="setting-checkbox"
+                checked={showNotifications}
+                onChange={(e) => setShowNotifications(e.target.checked)}
+              />
               <span>Показывать уведомления</span>
             </label>
           </div>

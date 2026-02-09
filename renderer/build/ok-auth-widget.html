@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Авторизация Одноклассники</title>
+    <script src="https://unpkg.com/@vkid/sdk@3.0.0/dist-sdk/umd/index.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
+        }
+
+        .container {
+            background: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+
+        p {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        #vkid-container {
+            margin: 20px auto;
+            min-height: 100px;
+        }
+
+        .error {
+            color: #e74c3c;
+            background: #fee;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .success {
+            color: #27ae60;
+            background: #efe;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #ff6b35;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .info {
+            color: #3498db;
+            background: #eef6ff;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 12px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Авторизация Одноклассники</h1>
+        <p>Войдите через свой аккаунт Одноклассники для подключения к SMM Phoenix</p>
+        
+        <div id="vkid-container"></div>
+        
+        <div class="loading" id="loading" style="display: none;">
+            <div class="spinner"></div>
+        </div>
+        
+        <div class="error" id="error"></div>
+        <div class="success" id="success"></div>
+        <div class="info" id="info"></div>
+    </div>
+
+    <script>
+        // Проверка загрузки VK ID SDK
+        if (!window.VKIDSDK) {
+            console.error('[OK Widget] VKID SDK not loaded');
+            showError('VK ID SDK не загружен. Проверьте подключение к интернету.');
+        } else {
+            console.log('[OK Widget] VKID SDK loaded successfully');
+        }
+
+        const VKID = window.VKIDSDK;
+
+        // Инициализация VK ID Widget
+        VKID.Config.init({
+            app: 54419061, // VK ID App ID
+            redirectUrl: 'https://crazytravelagent.ru/api/auth/vkid/callback',
+            responseMode: VKID.ConfigResponseMode.Callback,
+            source: VKID.ConfigSource.LOWCODE,
+            scope: '',
+        });
+
+        // Создание OAuthList (Three-in-One Widget)
+        const oauthList = new VKID.OAuthList();
+
+        // Рендеринг виджета
+        oauthList.render({
+            container: document.getElementById('vkid-container'),
+            oauthList: ['vkid', 'ok_ru'],
+        })
+        .on(VKID.WidgetEvents.ERROR, (err) => {
+            console.error('[VKID ERROR]', err);
+            showError(err.message || 'Ошибка авторизации');
+        })
+        .on(VKID.OAuthListInternalEvents.LOGIN_SUCCESS, (payload) => {
+            console.log('[VKID LOGIN_SUCCESS]', payload);
+            const { code, device_id } = payload;
+
+            // ⛔ НЕ ОБМЕНИВАЕМ КОД ТУТ
+            // ✅ Отправляем в backend
+            exchangeCodeOnBackend(code, device_id);
+        });
+
+        // Обмен кода на токен через backend
+        async function exchangeCodeOnBackend(code, device_id) {
+            console.log('[OK Widget] Отправка кода на backend для обмена...');
+            document.getElementById('loading').style.display = 'flex';
+
+            try {
+                const response = await fetch('/api/auth/vkid/exchange', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        code,
+                        device_id,
+                        provider: 'ok',
+                    }),
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Ошибка обмена кода на токен');
+                }
+
+                console.log('[VKID SUCCESS]', data);
+
+                // Отправляем результат в Electron
+                if (window.electronAPI && window.electronAPI.sendOKAuthResult) {
+                    window.electronAPI.sendOKAuthResult({
+                        type: 'OK_AUTH_SUCCESS',
+                        version: 1,
+                        payload: {
+                            provider: 'ok',
+                            userId: data.user?.id?.toString() || data.user_id?.toString(),
+                            accessToken: data.access_token || data.token,
+                            sessionSecret: data.session_key || data.sessionSecret || '',
+                            expiresAt: Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+                            firstName: data.user?.first_name || data.first_name || '',
+                            lastName: data.user?.last_name || data.last_name || '',
+                            email: data.user?.email || data.email || ''
+                        }
+                    });
+                } else {
+                    showError('Ошибка связи с приложением');
+                    showInfo('electronAPI не доступен. Убедитесь, что preload скрипт загружен.');
+                }
+            } catch (err) {
+                console.error('[VKID EXCHANGE ERROR]', err);
+                showError(err.message || 'Ошибка обмена кода на токен');
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        // Показать ошибку
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        // Показать успех
+        function showSuccess(message) {
+            const successDiv = document.getElementById('success');
+            successDiv.textContent = message;
+            successDiv.style.display = 'block';
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        // Показать информацию
+        function showInfo(message) {
+            const infoDiv = document.getElementById('info');
+            infoDiv.textContent = message;
+            infoDiv.style.display = 'block';
+        }
+
+        // Обработка сообщений от Electron
+        window.addEventListener('message', (event) => {
+            console.log('[OK Widget] Получено сообщение:', event.data);
+            
+            if (event.data.type === 'OK_AUTH_INIT') {
+                console.log('[OK Widget] Инициализация авторизации');
+                // Виджет уже инициализирован при загрузке страницы
+            }
+        });
+
+        // Логирование доступности API
+        setTimeout(() => {
+            console.log('[OK Widget] Проверка API через 1 секунду:');
+            console.log('[OK Widget] VKIDSDK доступен:', typeof window.VKIDSDK !== 'undefined');
+            console.log('[OK Widget] electronAPI доступен:', typeof window.electronAPI !== 'undefined');
+        }, 1000);
+    </script>
+</body>
+</html>

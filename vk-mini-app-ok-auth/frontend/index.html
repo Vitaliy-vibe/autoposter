@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Авторизация Одноклассники</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- VK Bridge Script - загружается как можно раньше -->
+  <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+  <style>
+    /* Поддержка тем VK Mini Apps */
+    :root {
+      --background-color: #ffffff;
+      --text-color: #000000;
+      --primary-color: #007bff;
+      --secondary-color: #6c757d;
+      --error-color: #dc3545;
+      --success-color: #28a745;
+      --border-color: #dee2e6;
+    }
+
+    [scheme="dark"] {
+      --background-color: #1a1a1a;
+      --text-color: #ffffff;
+      --primary-color: #4a9eff;
+      --secondary-color: #8a8a8a;
+      --error-color: #ff6b6b;
+      --success-color: #51cf66;
+      --border-color: #3a3a3a;
+    }
+
+    body {
+      background-color: var(--background-color);
+      color: var(--text-color);
+      transition: background-color 0.3s, color 0.3s;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="loading-screen" class="screen loading">
+      <div class="spinner"></div>
+      <p>Загрузка...</p>
+    </div>
+
+    <div id="auth-screen" class="screen auth hidden">
+      <div class="icon">
+        <svg width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="40" cy="40" r="38" fill="#FF9800"/>
+          <circle cx="40" cy="40" r="36" fill="#FFA726"/>
+          <path d="M40 20C32.268 20 26 26.268 26 34C26 39.5 29.5 44.5 34.5 46.5V48H28V52H34.5V56H28V60H34.5V64H45.5V60H52V56H45.5V52H52V48H45.5V46.5C50.5 44.5 54 39.5 54 34C54 26.268 47.732 20 40 20Z" fill="white"/>
+        </svg>
+      </div>
+      <h1>Подключение Одноклассников</h1>
+      <p class="description">
+        Для работы с Одноклассниками необходимо авторизовать приложение
+      </p>
+      <button id="auth-button" class="btn btn-primary">
+        Разрешить доступ
+      </button>
+    </div>
+
+    <div id="success-screen" class="screen success hidden">
+      <div class="icon success-icon">
+        <svg width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="40" cy="40" r="38" fill="#4CAF50"/>
+          <circle cx="40" cy="40" r="36" fill="#66BB6A"/>
+          <path d="M32 40L38 46L48 34" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1>Успешно!</h1>
+      <p class="description">
+        Авторизация в Одноклассниках выполнена
+      </p>
+    </div>
+
+    <div id="error-screen" class="screen error hidden">
+      <div class="icon error-icon">
+        <svg width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="40" cy="40" r="38" fill="#F44336"/>
+          <circle cx="40" cy="40" r="36" fill="#EF5350"/>
+          <path d="M32 32L48 48M48 32L32 48" stroke="white" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <h1>Ошибка</h1>
+      <p id="error-message" class="description">
+        Произошла ошибка при авторизации
+      </p>
+      <button id="retry-button" class="btn btn-secondary">
+        Попробовать снова
+      </button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

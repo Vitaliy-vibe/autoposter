@@ -1,0 +1,956 @@
+/* ============================================
+   Основной контейнер экрана «Посты»
+   ============================================ */
+
+.posts-container {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Левая зона - PostForm */
+.posts-main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  border-right: 1px solid #e5e7eb;
+}
+
+/* Правая зона - TaskPanel */
+.posts-sidebar {
+  width: 320px;
+  background: #f9fafb;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+/* ============================================
+   PostForm
+   ============================================ */
+
+.post-form {
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.post-form-header {
+  margin-bottom: 24px;
+}
+
+.post-form-header h2 {
+  font-size: 24px;
+  font-weight: 600;
+  color: #111827;
+  margin: 0;
+}
+
+.post-form-content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* Form Groups */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form-group label {
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+}
+
+/* Textarea */
+.post-textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #111827;
+  background: #ffffff;
+  resize: vertical;
+  min-height: 120px;
+  font-family: inherit;
+}
+
+.post-textarea:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.post-textarea::placeholder {
+  color: #9ca3af;
+}
+
+/* Attach Button */
+.btn-attach {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: fit-content;
+}
+
+.btn-attach:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+/* Form Actions */
+.post-form-actions {
+  display: flex;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #e5e7eb;
+  align-items: center;
+}
+
+/* ============================================
+   PostAttachments
+   ============================================ */
+
+.post-attachments {
+  margin-top: 8px;
+}
+
+.attachments-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+  margin: 0 0 12px 0;
+}
+
+.attachments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.attachment-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.attachment-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.attachment-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.attachment-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-size {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.status-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.status-indicator.processing {
+  color: #f59e0b;
+  animation: spin 1s linear infinite;
+}
+
+.status-indicator.done {
+  color: #10b981;
+}
+
+.status-indicator.error {
+  color: #ef4444;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.btn-remove-attachment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: none;
+  color: #9ca3af;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.btn-remove-attachment:hover {
+  background: #fee2e2;
+  color: #ef4444;
+}
+
+/* ============================================
+   MediaWarnings
+   ============================================ */
+
+.media-warnings {
+  margin-top: 16px;
+  padding: 16px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+}
+
+.warnings-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #92400e;
+  margin: 0 0 12px 0;
+}
+
+.warning-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.warnings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.warning-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #fcd34d;
+  border-radius: 6px;
+}
+
+.warning-file {
+  font-size: 13px;
+  font-weight: 600;
+  color: #78350f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.warning-message {
+  font-size: 13px;
+  color: #92400e;
+}
+
+/* ============================================
+   PostScheduler
+   ============================================ */
+
+.post-scheduler {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scheduler-label-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: #6b7280;
+  margin-right: 6px;
+}
+
+.scheduler-input {
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #111827;
+  background: #ffffff;
+  font-family: inherit;
+}
+
+.scheduler-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.scheduler-display {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #eff6ff;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #1e40af;
+}
+
+.scheduler-display-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+/* ============================================
+   TaskPanel
+   ============================================ */
+
+.task-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.task-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.task-panel-header h3 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #111827;
+  margin: 0;
+}
+
+.btn-refresh {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-refresh:hover {
+  background: #f3f4f6;
+  color: #374151;
+  border-color: #9ca3af;
+}
+
+.task-panel-content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.task-panel-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+  color: #9ca3af;
+  font-size: 14px;
+}
+
+.task-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.task-section h4 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0;
+}
+
+/* Task Status */
+.task-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.task-status.status-draft {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.task-status.status-scheduled {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.task-status.status-ready {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.status-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+/* Service Status */
+.service-status-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+
+.service-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+}
+
+.service-status {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.service-status.status-idle {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.service-status.status-processing {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.service-status.status-done {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.service-status.status-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* ============================================
+   TaskLog
+   ============================================ */
+
+.task-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-log-empty {
+  padding: 20px;
+  background: #f9fafb;
+  border-radius: 6px;
+  text-align: center;
+  color: #9ca3af;
+  font-size: 13px;
+}
+
+.task-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.task-log-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.task-log-item.log-info {
+  background: #f3f4f6;
+}
+
+.task-log-item.log-success {
+  background: #d1fae5;
+}
+
+.task-log-item.log-error {
+  background: #fee2e2;
+}
+
+.task-log-item.log-warning {
+  background: #fef3c7;
+}
+
+.log-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.task-log-item.log-info .log-icon {
+  color: #6b7280;
+}
+
+.task-log-item.log-success .log-icon {
+  color: #10b981;
+}
+
+.task-log-item.log-error .log-icon {
+  color: #ef4444;
+}
+
+.task-log-item.log-warning .log-icon {
+  color: #f59e0b;
+}
+
+.log-time {
+  color: #9ca3af;
+  font-size: 11px;
+  min-width: 60px;
+}
+
+.log-message {
+  flex: 1;
+  color: #374151;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============================================
+   Targets Selector
+   ============================================ */
+
+.targets-group {
+  margin-bottom: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  overflow: hidden;
+  transition: all 0.2s;
+}
+
+.targets-group:last-child {
+  margin-bottom: 0;
+}
+
+/* Состояния платформ */
+.targets-group--ready {
+  border-color: #10b981;
+  background: #f0fdf4;
+}
+
+.targets-group--ready .targets-selector {
+  background: #ffffff;
+}
+
+.targets-group--needs_action {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.targets-group--needs_action .targets-selector {
+  background: #ffffff;
+}
+
+.targets-group--pending {
+  border-color: #3b82f6;
+  background: #eff6ff;
+}
+
+.targets-group--pending .targets-selector {
+  background: #ffffff;
+}
+
+.targets-group--not_connected {
+  border-color: #9ca3af;
+  background: #f9fafb;
+}
+
+.targets-group--not_connected .targets-selector {
+  background: #ffffff;
+}
+
+.targets-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  text-transform: none;
+  letter-spacing: normal;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.5);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.platform-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+/* Бейдж состояния платформы */
+.platform-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.platform-badge .badge-icon {
+  font-size: 11px;
+}
+
+.platform-badge--ready {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.platform-badge--needs_action {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.platform-badge--pending {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.platform-badge--not_connected {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.platform-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.platform-status .status-icon {
+  font-size: 10px;
+}
+
+.platform-status--unavailable {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.targets-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: #f9fafb;
+}
+
+.target-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.target-checkbox:hover {
+  border-color: #3b82f6;
+  background: #eff6ff;
+}
+
+.target-checkbox--disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.target-checkbox--disabled:hover {
+  border-color: #e5e7eb;
+  background: #ffffff;
+}
+
+.target-checkbox input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #3b82f6;
+}
+
+.target-checkbox input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.target-name {
+  flex: 1;
+  font-size: 14px;
+  color: #374151;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.target-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.target-inactive {
+  font-size: 12px;
+  color: #9ca3af;
+  margin-left: auto;
+}
+
+/* Контейнер для сообщения о состоянии */
+.target-status-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.target-status-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #374151;
+}
+
+.target-status-message .status-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+/* Кнопка действия */
+.target-action-button {
+  align-self: flex-start;
+  padding: 6px 12px;
+  background: #3b82f6;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ffffff;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.target-action-button:hover {
+  background: #2563eb;
+}
+
+.target-action-button:active {
+  background: #1d4ed8;
+}
+
+/* ============================================
+   Общие кнопки
+   ============================================ */
+
+.btn-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #3b82f6;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffff;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #2563eb;
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-secondary:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.btn-publish {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #10b981;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffff;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-publish:hover {
+  background: #059669;
+}
+
+/* ============================================
+   Адаптивность
+   ============================================ */
+
+@media (max-width: 1024px) {
+  .posts-container {
+    flex-direction: column;
+  }
+  
+  .posts-sidebar {
+    width: 100%;
+    border-right: none;
+    border-top: 1px solid #e5e7eb;
+    max-height: 400px;
+  }
+}
+
+@media (max-width: 768px) {
+  .posts-main {
+    padding: 16px;
+  }
+  
+  .posts-sidebar {
+    padding: 16px;
+  }
+  
+  .post-form-actions {
+    flex-direction: column;
+  }
+  
+  .post-form-actions button {
+    width: 100%;
+    justify-content: center;
+  }
+}

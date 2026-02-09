@@ -1,0 +1,35 @@
+{
+  "name": "vk-mini-app-ok-auth",
+  "version": "1.0.0",
+  "description": "VK Mini App - OAuth мост для авторизации в Одноклассниках (OK)",
+  "main": "backend/server.js",
+  "scripts": {
+    "install:backend": "cd backend && npm install",
+    "start": "cd backend && npm start",
+    "dev": "cd backend && npm run dev",
+    "build": "echo 'Frontend is static HTML, no build needed'",
+    "test": "echo 'No tests configured'"
+  },
+  "keywords": [
+    "vk",
+    "mini-app",
+    "ok",
+    "oauth",
+    "auth",
+    "odnoklassniki",
+    "smm-phoenix"
+  ],
+  "author": "SMM Phoenix",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": ""
+  },
+  "engines": {
+    "node": ">=16.0.0",
+    "npm": ">=8.0.0"
+  },
+  "dependencies": {
+    "@vkontakte/vk-bridge": "^2.7.3"
+  }
+}

@@ -1,0 +1,193 @@
+/**
+ * Стили для компонента VKAuthStatus
+ */
+
+.vk-auth-status {
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  border-radius: 8px;
+  background-color: #ffffff;
+  border: 1px solid #e0e0e0;
+  transition: all 0.2s ease;
+}
+
+.vk-auth-status:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Иконка VK */
+.vk-auth-status__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: bold;
+  flex-shrink: 0;
+}
+
+.vk-auth-status__icon--vk {
+  background: linear-gradient(135deg, #0077ff 0%, #0055cc 100%);
+  color: white;
+}
+
+/* Контент */
+.vk-auth-status__content {
+  flex: 1;
+  margin-left: 12px;
+  min-width: 0;
+}
+
+.vk-auth-status__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #333333;
+  margin-bottom: 4px;
+}
+
+.vk-auth-status__description {
+  font-size: 13px;
+  color: #666666;
+}
+
+.vk-auth-status__user {
+  font-size: 14px;
+  color: #0077ff;
+  font-weight: 500;
+}
+
+.vk-auth-status__error {
+  font-size: 13px;
+  color: #d32f2f;
+  margin-top: 4px;
+}
+
+/* Кнопки */
+.vk-auth-status__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: 12px;
+}
+
+.vk-auth-status__button {
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.vk-auth-status__button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.vk-auth-status__button--primary {
+  background-color: #0077ff;
+  color: white;
+}
+
+.vk-auth-status__button--primary:hover:not(:disabled) {
+  background-color: #0066dd;
+}
+
+.vk-auth-status__button--logout {
+  background-color: #f5f5f5;
+  color: #666666;
+}
+
+.vk-auth-status__button--logout:hover:not(:disabled) {
+  background-color: #e0e0e0;
+}
+
+.vk-auth-status__button--refresh {
+  padding: 8px 12px;
+  background-color: #f5f5f5;
+  color: #666666;
+  font-size: 16px;
+}
+
+.vk-auth-status__button--refresh:hover:not(:disabled) {
+  background-color: #e0e0e0;
+}
+
+/* Состояние загрузки */
+.vk-auth-status--loading {
+  justify-content: center;
+  padding: 24px;
+}
+
+.vk-auth-status__spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid #e0e0e0;
+  border-top-color: #0077ff;
+  border-radius: 50%;
+  animation: vk-auth-spin 0.8s linear infinite;
+}
+
+@keyframes vk-auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vk-auth-status__text {
+  margin-left: 12px;
+  color: #666666;
+  font-size: 14px;
+}
+
+/* Состояние авторизован */
+.vk-auth-status--authorized {
+  border-color: #0077ff;
+  background-color: #f0f7ff;
+}
+
+/* Состояние не авторизован */
+.vk-auth-status--unauthorized {
+  border-color: #e0e0e0;
+}
+
+/* Состояние ошибки */
+.vk-auth-status--error {
+  border-color: #ffcdd2;
+  background-color: #ffebee;
+}
+
+.vk-auth-status--error .vk-auth-status__title {
+  color: #d32f2f;
+}
+
+/* Адаптивность */
+@media (max-width: 600px) {
+  .vk-auth-status {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .vk-auth-status__icon {
+    align-self: flex-start;
+  }
+
+  .vk-auth-status__content {
+    margin-left: 0;
+    margin-top: 12px;
+  }
+
+  .vk-auth-status__actions {
+    margin-left: 0;
+    margin-top: 12px;
+    justify-content: stretch;
+  }
+
+  .vk-auth-status__button {
+    flex: 1;
+  }
+}

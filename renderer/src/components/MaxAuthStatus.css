@@ -1,0 +1,319 @@
+/**
+ * Стили для компонента MaxAuthStatus
+ */
+
+.max-auth-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.max-auth-status--loading {
+  justify-content: center;
+  padding: 24px;
+}
+
+.max-auth-status--unauthorized:hover,
+.max-auth-status--input:hover {
+  border-color: #007bff;
+  box-shadow: 0 2px 8px rgba(0, 123, 255, 0.1);
+}
+
+.max-auth-status--authorized {
+  border-color: #28a745;
+  background: #f8fff9;
+}
+
+.max-auth-status--error {
+  border-color: #dc3545;
+  background: #fff5f5;
+}
+
+/* Иконка */
+.max-auth-status__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.max-auth-status__icon--max {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+/* Спиннер загрузки */
+.max-auth-status__spinner {
+  width: 24px;
+  height: 24px;
+  border: 3px solid #e0e0e0;
+  border-top-color: #667eea;
+  border-radius: 50%;
+  animation: max-auth-status__spin 0.8s linear infinite;
+}
+
+@keyframes max-auth-status__spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.max-auth-status__text {
+  color: #666;
+  font-size: 14px;
+}
+
+/* Контент */
+.max-auth-status__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.max-auth-status__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.max-auth-status__description {
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 8px;
+}
+
+.max-auth-status__user {
+  font-size: 14px;
+  color: #28a745;
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+
+.max-auth-status__note {
+  font-size: 12px;
+  color: #666;
+  font-style: italic;
+}
+
+.max-auth-status__error {
+  font-size: 13px;
+  color: #dc3545;
+  margin-top: 8px;
+}
+
+.max-auth-status__info {
+  margin-top: 8px;
+}
+
+.max-auth-status__info-text {
+  font-size: 12px;
+  color: #666;
+}
+
+/* Форма ввода */
+.max-auth-status__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.max-auth-status__input {
+  padding: 8px 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: border-color 0.2s ease;
+}
+
+.max-auth-status__input:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+.max-auth-status__input:disabled {
+  background: #f5f5f5;
+  cursor: not-allowed;
+}
+
+/* Кнопки */
+.max-auth-status__actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.max-auth-status__button {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.max-auth-status__button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.max-auth-status__button--primary {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+.max-auth-status__button--primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.max-auth-status__button--secondary {
+  background: #f5f5f5;
+  color: #333;
+}
+
+.max-auth-status__button--secondary:hover:not(:disabled) {
+  background: #e0e0e0;
+}
+
+.max-auth-status__button--refresh {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f5;
+  color: #333;
+  font-size: 18px;
+}
+
+.max-auth-status__button--refresh:hover:not(:disabled) {
+  background: #e0e0e0;
+  transform: rotate(180deg);
+}
+
+.max-auth-status__button--logout {
+  background: #dc3545;
+  color: white;
+}
+
+.max-auth-status__button--logout:hover:not(:disabled) {
+  background: #c82333;
+}
+
+.max-auth-status__button--connect {
+  background: #28a745;
+  color: white;
+}
+
+.max-auth-status__button--connect:hover:not(:disabled) {
+  background: #218838;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(40, 167, 69, 0.4);
+}
+
+.max-auth-status__button--disconnect {
+  background: #ffc107;
+  color: #333;
+}
+
+.max-auth-status__button--disconnect:hover:not(:disabled) {
+  background: #e0a800;
+  transform: translateY(-1px);
+}
+
+/* Статус Provider */
+.max-auth-status__provider-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.max-auth-status__provider-indicator {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.max-auth-status__provider-indicator--connected {
+  color: #28a745;
+}
+
+.max-auth-status__provider-indicator--disconnected {
+  color: #6c757d;
+}
+
+.max-auth-status__provider-text {
+  color: #495057;
+}
+
+/* Входящие сообщения */
+.max-auth-status__messages {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e0e0e0;
+}
+
+.max-auth-status__messages-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #666;
+  margin-bottom: 8px;
+}
+
+.max-auth-status__message {
+  padding: 8px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.max-auth-status__message-from {
+  font-weight: 600;
+  color: #667eea;
+  margin-bottom: 2px;
+}
+
+.max-auth-status__message-text {
+  color: #333;
+  word-break: break-word;
+}
+
+/* Адаптивность */
+@media (max-width: 768px) {
+  .max-auth-status {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .max-auth-status__actions {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .max-auth-status__form {
+    width: 100%;
+  }
+
+  .max-auth-status__input {
+    width: 100%;
+  }
+}

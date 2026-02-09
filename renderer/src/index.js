@@ -2,6 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { initVkApp } from './utils/vkBridge';
+import { isElectron, getPlatformInfo } from './utils/platform';
 
 // Логирование в консоль
 const log = {
@@ -10,35 +12,81 @@ const log = {
   warn: (message) => console.warn(`[Renderer WARN] ${new Date().toISOString()} - ${message}`)
 };
 
-log.info('Инициализация React приложения...');
+/**
+ * Инициализация приложения
+ * Сначала инициализируем VK Mini App (если запущено в VK),
+ * затем рендерим React приложение
+ */
+async function initializeApp() {
+  try {
+    log.info('=== Начало инициализации приложения ===');
+    
+    // Получаем информацию о платформе
+    const platformInfo = getPlatformInfo();
+    log.info(`Платформа: ${platformInfo.platform}`);
+    log.info(`URL параметры: ${JSON.stringify(platformInfo.urlParams)}`);
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
+    // Инициализируем VK Mini App (если запущено в VK)
+    // Это ОБЯЗАТЕЛЬНЫЙ вызов для прохождения модерации
+    await initVkApp();
 
-// Проверка доступности Electron API
-if (window.electronAPI) {
-  log.info('Electron API доступен');
-  
-  // Проверка соединения с main process
-  window.electronAPI.ping().then(response => {
-    log.info(`Соединение с main process: ${response}`);
-  }).catch(error => {
-    log.error(`Ошибка соединения с main process: ${error}`);
-  });
-  
-  // Получение информации о приложении
-  window.electronAPI.getAppInfo().then(info => {
-    log.info(`Информация о приложении: ${info.name} v${info.version} (${info.platform})`);
-  }).catch(error => {
-    log.error(`Ошибка получения информации о приложении: ${error}`);
-  });
-} else {
-  log.warn('Electron API недоступен - запущено в браузере');
+    // Проверка доступности Electron API (только если не в браузере/VK Mini App)
+    if (isElectron()) {
+      log.info('Electron API доступен');
+      
+      // Проверка соединения с main process (с защитой от отсутствия метода)
+      if (typeof window.electronAPI.ping === 'function') {
+        window.electronAPI.ping().then(response => {
+          log.info(`Соединение с main process: ${JSON.stringify(response)}`);
+        }).catch(error => {
+          log.error(`Ошибка соединения с main process: ${error}`);
+        });
+      } else {
+        log.warn('Метод ping недоступен в electronAPI');
+      }
+      
+      // Получение информации о приложении (с защитой от отсутствия метода)
+      if (typeof window.electronAPI.getAppInfo === 'function') {
+        window.electronAPI.getAppInfo().then(info => {
+          log.info(`Информация о приложении: ${info.name} v${info.version} (${info.platform})`);
+        }).catch(error => {
+          log.error(`Ошибка получения информации о приложении: ${error}`);
+        });
+      } else {
+        log.warn('Метод getAppInfo недоступен в electronAPI');
+      }
+    } else {
+      log.info('Приложение запущено в браузере или VK Mini App');
+    }
+
+    log.info('=== Инициализация завершена, рендеринг приложения ===');
+
+    // Рендерим React приложение
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>
+    );
+
+    log.info('React приложение инициализировано');
+
+  } catch (error) {
+    log.error(`Критическая ошибка инициализации: ${error.message}`);
+    
+    // Показываем сообщение об ошибке пользователю
+    const rootElement = document.getElementById('root');
+    if (rootElement) {
+      rootElement.innerHTML = `
+        <div style="padding: 20px; text-align: center; font-family: Arial, sans-serif;">
+          <h1 style="color: #e74c3c;">Ошибка инициализации</h1>
+          <p>Приложение не удалось запустить. Пожалуйста, попробуйте обновить страницу.</p>
+          <p style="color: #7f8c8d; font-size: 12px;">Ошибка: ${error.message}</p>
+        </div>
+      `;
+    }
+  }
 }
 
-root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
-
-log.info('React приложение инициализировано');
+// Запускаем инициализацию приложения
+initializeApp();

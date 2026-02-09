@@ -1,0 +1,40 @@
+{
+  "manifest_version": 1,
+  "app": {
+    "id": "smm-phoenix-ok-auth-bridge",
+    "title": "SMM Phoenix - OK Auth Bridge",
+    "version": "1.0.0",
+    "description": "OAuth мост для авторизации в Одноклассниках через VK Mini App",
+    "vendor": "SMM Phoenix",
+    "url": "https://your-domain.com"
+  },
+  "permissions": {
+    "vk_apps": {
+      "scopes": []
+    }
+  },
+  "settings": {
+    "screen_orientation": "portrait",
+    "theme": "light"
+  },
+  "web": {
+    "url": "https://your-domain.com",
+    "scheme": "https"
+  },
+  "background": {
+    "scripts": []
+  },
+  "content_scripts": [],
+  "meta": {
+    "supported_platforms": [
+      "mobile",
+      "desktop"
+    ],
+    "min_vk_version": "5.0",
+    "permissions": {
+      "notifications": false,
+      "storage": false,
+      "stories": false
+    }
+  }
+}

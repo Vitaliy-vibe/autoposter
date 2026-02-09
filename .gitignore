@@ -28,6 +28,9 @@ out/
 *.log
 *.asar
 
+# VK Config (contains sensitive data)
+main/vk-config.js
+
 # IDE
 .vscode/
 .idea/

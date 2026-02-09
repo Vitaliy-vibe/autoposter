@@ -1,0 +1,219 @@
+/**
+ * VK Mini App - OK Auth Bridge
+ * Стили с поддержкой тем VK Mini Apps
+ */
+
+/* CSS переменные для тем */
+:root {
+  --background-color: #f5f5f5;
+  --container-background: #ffffff;
+  --text-color: #333333;
+  --text-secondary: #666666;
+  --primary-color: #FF9800;
+  --primary-hover: #F57C00;
+  --secondary-color: #E0E0E0;
+  --secondary-hover: #BDBDBD;
+  --error-color: #F44336;
+  --success-color: #4CAF50;
+  --border-color: #dee2e6;
+  --shadow-color: rgba(0, 0, 0, 0.1);
+}
+
+/* Темная тема */
+[scheme="dark"] {
+  --background-color: #1a1a1a;
+  --container-background: #2a2a2a;
+  --text-color: #ffffff;
+  --text-secondary: #b0b0b0;
+  --primary-color: #FF9800;
+  --primary-hover: #F57C00;
+  --secondary-color: #4a4a4a;
+  --secondary-hover: #5a5a5a;
+  --error-color: #ff6b6b;
+  --success-color: #51cf66;
+  --border-color: #3a3a3a;
+  --shadow-color: rgba(0, 0, 0, 0.3);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background: var(--background-color);
+  color: var(--text-color);
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  transition: background-color 0.3s, color 0.3s;
+}
+
+.container {
+  width: 100%;
+  max-width: 400px;
+  background: var(--container-background);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px var(--shadow-color);
+  overflow: hidden;
+  transition: background-color 0.3s, box-shadow 0.3s;
+}
+
+.screen {
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.screen.hidden {
+  display: none;
+}
+
+.icon {
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+h1 {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-color);
+  margin-bottom: 12px;
+  transition: color 0.3s;
+}
+
+.description {
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 24px;
+  transition: color 0.3s;
+}
+
+.btn {
+  width: 100%;
+  padding: 14px 24px;
+  font-size: 16px;
+  font-weight: 500;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--primary-color);
+  color: white;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.btn-secondary {
+  background: var(--secondary-color);
+  color: var(--text-color);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--secondary-hover);
+}
+
+/* Loading screen */
+.loading .spinner {
+  width: 50px;
+  height: 50px;
+  border: 4px solid var(--secondary-color);
+  border-top-color: var(--primary-color);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 20px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loading p {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* Success screen */
+.success-icon {
+  animation: scaleIn 0.3s ease-out;
+}
+
+@keyframes scaleIn {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Error screen */
+.error-icon {
+  animation: shake 0.5s ease-in-out;
+}
+
+@keyframes shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-10px);
+  }
+  75% {
+    transform: translateX(10px);
+  }
+}
+
+#error-message {
+  color: var(--error-color);
+  margin-bottom: 20px;
+  transition: color 0.3s;
+}
+
+/* Адаптивность для мобильных устройств */
+@media (max-width: 480px) {
+  body {
+    padding: 10px;
+  }
+
+  .screen {
+    padding: 30px 20px;
+  }
+
+  h1 {
+    font-size: 20px;
+  }
+
+  .description {
+    font-size: 13px;
+  }
+}
+
+/* Оптимизация для VK Mini Apps */
+[data-app-type="internal"] {
+  /* Дополнительные стили для внутреннего режима */
+}
+
+[data-app-type="external"] {
+  /* Дополнительные стили для внешнего режима */
+}
