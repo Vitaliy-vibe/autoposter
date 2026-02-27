@@ -12,45 +12,15 @@
  * - Загрузка файлов: https://dev.vk.com/ru/api/upload
  */
 
-const VK_CONFIG = require('./vk-config');
+const config = require('./config');
 const databaseService = require('./database-service');
 const fs = require('fs');
 const FormData = require('form-data');
-const mediaProcessorService = require('./media-processor-service');
+const { instance: mediaProcessorService, processMediaForVk } = require('./media-processor-service');
+const { createModuleLogger } = require('./logger');
 
-/**
- * Безопасный логгер для маскирования чувствительных данных
- */
-const log = {
-  info: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.log(`[VK PUBLISH INFO] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  error: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.error(`[VK PUBLISH ERROR] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  warn: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.warn(`[VK PUBLISH WARN] ${new Date().toISOString()} - ${message}`, safeData);
-  }
-};
-
-/**
- * Маскирование чувствительных данных
- */
-function sanitizeData(data) {
-  const sensitiveKeys = ['token', 'password', 'secret', 'accessToken', 'refreshToken', 'access_token'];
-  const sanitized = { ...data };
-
-  for (const key of Object.keys(sanitized)) {
-    if (sensitiveKeys.some(sk => key.toLowerCase().includes(sk))) {
-      sanitized[key] = '***REDACTED***';
-    }
-  }
-
-  return sanitized;
-}
+// Создаём логгер для модуля
+const log = createModuleLogger('VK Publish');
 
 /**
  * Сервис публикации в VK
@@ -63,9 +33,9 @@ class VKPublishService {
   /**
    * Валидация вложения
    * @param {Object} attachment - Вложение для проверки
-   * @returns {Object} Результат валидации { valid, error }
+   * @returns {Promise<Object>} Результат валидации { valid, error }
    */
-  validateAttachment(attachment) {
+  async validateAttachment(attachment) {
     const fs = require('fs');
     const limits = {
       maxSize: 50 * 1024 * 1024, // 50 MB
@@ -73,31 +43,88 @@ class VKPublishService {
       supportedVideoFormats: ['mp4', 'mov', 'webm']
     };
 
-    // Проверяем, что path существует для локальных файлов
-    if (attachment.path && fs.existsSync(attachment.path)) {
-      const stats = fs.statSync(attachment.path);
-      if (stats.size > limits.maxSize) {
-        return { valid: false, error: 'Attachment too large (max 50 MB)' };
-      }
-    } else if (attachment.size) {
-      // Если это URL-вложение, проверяем size
-      if (attachment.size > limits.maxSize) {
-        return { valid: false, error: 'Attachment too large (max 50 MB)' };
-      }
+    // ДЕБАГ: Валидация attachment
+    log.info(`[VK VALIDATE ATTACHMENT] Начало валидации`, {
+      attachmentId: attachment.id,
+      type: attachment.type,
+      name: attachment.name,
+      hasPath: !!attachment.path,
+      pathIsEmpty: attachment.path === '' || attachment.path === null || attachment.path === undefined,
+      path: attachment.path
+    });
+
+    // КРИТИЧЕСКАЯ ПРОВЕРКА: path должен существовать и быть не пустым
+    if (!attachment.path || typeof attachment.path !== 'string' || attachment.path.trim() === '') {
+      log.error(`[VK VALIDATE ATTACHMENT] PATH НЕ ЗАДАН ИЛИ ПУСТ!`, {
+        attachmentId: attachment.id,
+        type: attachment.type,
+        name: attachment.name,
+        path: attachment.path,
+        pathType: typeof attachment.path
+      });
+      return { valid: false, error: `Path is required and cannot be empty` };
     }
 
+    // Проверяем существование файла (async)
+    try {
+      await fs.promises.access(attachment.path, fs.constants.F_OK);
+    } catch (error) {
+      log.error(`[VK VALIDATE ATTACHMENT] ФАЙЛ НЕ НАЙДЕН ПО ПУТИ!`, {
+        attachmentId: attachment.id,
+        path: attachment.path,
+        error: error.message
+      });
+      return { valid: false, error: `File not found: ${attachment.path}` };
+    }
+
+    // Проверяем размер файла (async)
+    try {
+      const stats = await fs.promises.stat(attachment.path);
+      if (stats.size > limits.maxSize) {
+        log.warn(`[VK VALIDATE ATTACHMENT] Файл слишком большой`, {
+          attachmentId: attachment.id,
+          size: stats.size,
+          maxSize: limits.maxSize
+        });
+        return { valid: false, error: 'Attachment too large (max 50 MB)' };
+      }
+    } catch (error) {
+      log.error(`[VK VALIDATE ATTACHMENT] Ошибка при проверке размера файла`, {
+        attachmentId: attachment.id,
+        path: attachment.path,
+        error: error.message
+      });
+      return { valid: false, error: `Cannot check file size: ${error.message}` };
+    }
+
+    // Проверяем формат файла
     if (attachment.type === 'image') {
       const ext = attachment.path?.split('.').pop().toLowerCase() || attachment.name?.split('.').pop().toLowerCase();
       if (ext && !limits.supportedImageFormats.includes(ext)) {
+        log.warn(`[VK VALIDATE ATTACHMENT] Неподдерживаемый формат изображения`, {
+          attachmentId: attachment.id,
+          ext,
+          supported: limits.supportedImageFormats
+        });
         return { valid: false, error: `Unsupported image format: ${ext}` };
       }
     } else if (attachment.type === 'video') {
       const ext = attachment.path?.split('.').pop().toLowerCase() || attachment.name?.split('.').pop().toLowerCase();
       if (ext && !limits.supportedVideoFormats.includes(ext)) {
+        log.warn(`[VK VALIDATE ATTACHMENT] Неподдерживаемый формат видео`, {
+          attachmentId: attachment.id,
+          ext,
+          supported: limits.supportedVideoFormats
+        });
         return { valid: false, error: `Unsupported video format: ${ext}` };
       }
     }
 
+    log.info(`[VK VALIDATE ATTACHMENT] ✅ Валидация прошла успешно`, {
+      attachmentId: attachment.id,
+      name: attachment.name,
+      path: attachment.path
+    });
     return { valid: true };
   }
 
@@ -155,8 +182,13 @@ class VKPublishService {
       // Получаем targets для поста
       const allTargets = post.targets || [];
       
-      // Фильтруем только VK targets (используем platform вместо provider для надежности)
-      const targets = allTargets.filter(t => t.platform === 'vk' || t.provider === 'vk');
+      // Фильтруем только VK targets
+      // Используем platform/provider, и если их нет - определяем по типу target
+      const targets = allTargets.filter(t => {
+        if (t.platform === 'vk' || t.provider === 'vk') return true;
+        // Fallback: определяем по типу target
+        return t.type && (t.type.startsWith('vk_'));
+      });
       
       if (targets.length === 0) {
         log.warn(`[VK PUBLISH] No VK targets for post ${postId}`);
@@ -195,14 +227,15 @@ class VKPublishService {
       // Обновляем статус поста только если все публикации успешны
       if (allSuccess) {
         log.info(`[VK PUBLISH] All targets published successfully for post ${postId}`);
-        
+
         // Обновляем статус поста в БД
         const updatedPost = {
           ...post,
+          title: post.title || '', // ✅ ИСПРАВЛЕНИЕ: title обязателен для БД
           status: 'published',
           publishedAt: new Date().toISOString()
         };
-        
+
         await databaseService.savePost(updatedPost);
         
         return { success: true, results };
@@ -234,10 +267,39 @@ class VKPublishService {
       return { success: false, error: `Unsupported target type: ${type}` };
     }
 
+    // ДЕБАГ: Логируем входящие attachments
+    log.info(`[VK PUBLISH] publishToTarget: входящие attachments`, {
+      count: post.attachments?.length || 0,
+      attachments: (post.attachments || []).map(a => ({
+        id: a.id,
+        type: a.type,
+        name: a.name,
+        path: a.path ? '✓ path' : '✗ NO path',
+        pathValue: a.path
+      }))
+    });
+
     // Подготавливаем и обрабатываем media-файлы перед публикацией
     let processedAttachments = [];
     try {
-      processedAttachments = await mediaProcessorService.prepareAttachments(post.attachments || []);
+      // Process attachments using the new processMediaForVk function
+      for (const att of post.attachments || []) {
+        const filePath = await processMediaForVk(att.path, att.type);
+        processedAttachments.push({ ...att, path: filePath });
+      }
+
+      // ДЕБАГ: Логируем обработанные attachments
+      log.info(`[VK PUBLISH] publishToTarget: обработанные attachments`, {
+        count: processedAttachments.length,
+        attachments: processedAttachments.map(a => ({
+          id: a.id,
+          type: a.type,
+          name: a.name,
+          path: a.path ? '✓ path' : '✗ NO path',
+          pathValue: a.path,
+          processed: true
+        }))
+      });
     } catch (error) {
       log.error('Error preparing media files', { error: error.message });
       return { success: false, error: 'Failed to prepare media files' };
@@ -246,11 +308,17 @@ class VKPublishService {
     try {
       // Подготавливаем attachments для VK API
       const attachmentStrings = await this.prepareAttachments(processedAttachments, token, ownerId);
+      
+      // ДЕБАГ: Логируем результаты prepareAttachments
+      log.info(`[VK PUBLISH] publishToTarget: результаты prepareAttachments`, {
+        attachmentStrings: attachmentStrings,
+        count: attachmentStrings.length
+      });
 
       // Формируем параметры для wall.post
       const params = new URLSearchParams({
         access_token: token.accessToken,
-        v: VK_CONFIG.apiVersion,
+        v: config.vk.apiVersion,
         owner_id: ownerId.toString(),
         message: post.content || ''
       });
@@ -268,7 +336,12 @@ class VKPublishService {
       // Вызываем wall.post
       const url = `https://api.vk.com/method/wall.post?${params.toString()}`;
       
-      const response = await fetch(url);
+      // ✅ ОПТИМИЗАЦИЯ: Добавляем таймаут для fetch
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 сек
+      
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
       const data = await response.json();
 
       if (data.error) {
@@ -311,33 +384,71 @@ class VKPublishService {
     let successfulAttachments = 0;
     let failedAttachments = 0;
 
+    // ДЕБАГ: Входящие attachments
+    log.info(`[VK PREPARE ATTACHMENTS] Начало подготовки`, {
+      count: attachments.length,
+      attachments: attachments.map(a => ({
+        id: a.id,
+        type: a.type,
+        name: a.name,
+        hasPath: !!a.path,
+        pathValue: a.path
+      }))
+    });
+
     for (const attachment of attachments) {
       // Валидируем вложение перед подготовкой
-      const validation = this.validateAttachment(attachment);
+      const validation = await this.validateAttachment(attachment);
       if (!validation.valid) {
         log.warn('Attachment validation failed', {
           error: validation.error,
           attachmentId: attachment.id,
-          type: attachment.type
+          type: attachment.type,
+          hasPath: !!attachment.path,
+          pathValue: attachment.path
         });
         failedAttachments++;
         continue;
       }
 
       if (attachment.type === 'image') {
+        log.info(`[VK PREPARE ATTACHMENTS] Загрузка фото`, {
+          attachmentId: attachment.id,
+          path: attachment.path
+        });
         const photoString = await this.uploadPhoto(attachment, token, ownerId);
         if (photoString) {
+          log.info(`[VK PREPARE ATTACHMENTS] Фото загружено успешно`, {
+            attachmentId: attachment.id,
+            photoString
+          });
           attachmentStrings.push(photoString);
           successfulAttachments++;
         } else {
+          log.error(`[VK PREPARE ATTACHMENTS] Ошибка загрузки фото`, {
+            attachmentId: attachment.id,
+            path: attachment.path
+          });
           failedAttachments++;
         }
       } else if (attachment.type === 'video') {
+        log.info(`[VK PREPARE ATTACHMENTS] Загрузка видео`, {
+          attachmentId: attachment.id,
+          path: attachment.path
+        });
         const videoString = await this.uploadVideo(attachment, token, ownerId);
         if (videoString) {
+          log.info(`[VK PREPARE ATTACHMENTS] Видео загружено успешно`, {
+            attachmentId: attachment.id,
+            videoString
+          });
           attachmentStrings.push(videoString);
           successfulAttachments++;
         } else {
+          log.error(`[VK PREPARE ATTACHMENTS] Ошибка загрузки видео`, {
+            attachmentId: attachment.id,
+            path: attachment.path
+          });
           failedAttachments++;
         }
       }
@@ -377,11 +488,14 @@ class VKPublishService {
         throw new Error(error);
       }
 
+      // ✅ ОПТИМИЗАЦИЯ: Используем async проверку вместо синхронной
       // Проверяем существование файла
-      if (!fs.existsSync(attachment.path)) {
-        const error = `Файл не найден по пути: ${attachment.path}. Убедитесь, что файл сохранен на диск.`;
+      try {
+        await fs.promises.access(attachment.path, fs.constants.F_OK);
+      } catch (error) {
+        const errorMsg = `Файл не найден по пути: ${attachment.path}. Убедитесь, что файл сохранен на диск.`;
         log.error('[VK VIDEO] ОШИБКА: File not found', { path: attachment.path, attachmentId: attachment.id });
-        throw new Error(error);
+        throw new Error(errorMsg);
       }
 
       log.info(`[VK VIDEO] Начало загрузки видео`, {
@@ -433,7 +547,7 @@ class VKPublishService {
     try {
       const params = new URLSearchParams({
         access_token: token.accessToken,
-        v: VK_CONFIG.apiVersion,
+        v: config.vk.apiVersion,
         name: attachment.name || 'video.mp4',
         description: '', // Можно добавить описание
         wallpost: '1', // Видео будет опубликовано на стене
@@ -448,7 +562,12 @@ class VKPublishService {
 
       const url = `https://api.vk.com/method/video.save?${params.toString()}`;
       
-      const response = await fetch(url);
+      // ✅ ОПТИМИЗАЦИЯ: Добавляем таймаут для fetch
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 сек
+      
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
       const data = await response.json();
 
       if (data.error) {
@@ -481,10 +600,16 @@ class VKPublishService {
       const formData = new FormData();
       formData.append('video_file', fs.createReadStream(filePath));
 
+      // ✅ ОПТИМИЗАЦИЯ: Добавляем таймаут для fetch
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 сек для загрузки
+
       const response = await fetch(uploadUrl, {
         method: 'POST',
-        body: formData
+        body: formData,
+        signal: controller.signal
       });
+      clearTimeout(timeoutId);
 
       const data = await response.json();
 
@@ -501,7 +626,7 @@ class VKPublishService {
   }
 
   /**
-   * Ожидание обработки видео (polling)
+   * Ожидание обработки видео (polling) с timeout
    * @param {Object} token - Токен VK
    * @param {number} videoId - ID видео
    * @param {number} ownerId - ID владельца
@@ -510,49 +635,67 @@ class VKPublishService {
   async waitForVideoProcessing(token, videoId, ownerId) {
     const maxAttempts = 30; // Максимум 30 попыток
     const interval = 2000; // 2 секунды между попытками
+    const totalTimeout = 60000; // Общий timeout 60 секунд
 
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      try {
-        const params = new URLSearchParams({
-          access_token: token.accessToken,
-          v: VK_CONFIG.apiVersion,
-          videos: `${ownerId}_${videoId}`,
-          extended: '0'
-        });
+    // Создаём AbortController для общего timeout
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), totalTimeout);
 
-        const url = `https://api.vk.com/method/video.get?${params.toString()}`;
-        
-        const response = await fetch(url);
-        const data = await response.json();
+    try {
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        try {
+          const params = new URLSearchParams({
+            access_token: token.accessToken,
+            v: config.vk.apiVersion,
+            videos: `${ownerId}_${videoId}`,
+            extended: '0'
+          });
 
-        if (data.error) {
-          log.error('[VK VIDEO] Error in video.get', { error: data.error });
-          return null;
-        }
-
-        if (data.response && data.response.items && data.response.items.length > 0) {
-          const video = data.response.items[0];
+          const url = `https://api.vk.com/method/video.get?${params.toString()}`;
           
-          // Проверяем статус обработки
-          if (video.processing === 0 || video.processing === false) {
-            log.info(`[VK VIDEO] Видео обработано за ${attempt + 1} попыток`);
-            return video.id;
+          // ✅ Добавляем timeout для каждого запроса
+          const response = await Promise.race([
+            fetch(url),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Request timeout')), 10000))
+          ]);
+          const data = await response.json();
+          
+          if (data.error) {
+            log.error('[VK VIDEO] Error in video.get', { error: data.error });
+            return null;
           }
-          
-          log.info(`[VK VIDEO] Видео обрабатывается... попытка ${attempt + 1}/${maxAttempts}`);
+
+          if (data.response && data.response.items && data.response.items.length > 0) {
+            const video = data.response.items[0];
+            
+            // Проверяем статус обработки
+            if (video.processing === 0 || video.processing === false) {
+              log.info(`[VK VIDEO] Видео обработано за ${attempt + 1} попыток`);
+              clearTimeout(timeoutId);
+              return video.id;
+            }
+            
+            log.info(`[VK VIDEO] Видео обрабатывается... попытка ${attempt + 1}/${maxAttempts}`);
+          }
+        } catch (error) {
+          if (error.name === 'AbortError') {
+            log.error('[VK VIDEO] Video processing timeout (60s)');
+            return null;
+          }
+          log.error('[VK VIDEO] Error in waitForVideoProcessing', { error: error.message });
         }
-      } catch (error) {
-        log.error('[VK VIDEO] Error in waitForVideoProcessing', { error: error.message });
+
+        // Ждём перед следующей попыткой
+        if (attempt < maxAttempts - 1) {
+          await new Promise(resolve => setTimeout(resolve, interval));
+        }
       }
 
-      // Ждем перед следующей попыткой
-      if (attempt < maxAttempts - 1) {
-        await new Promise(resolve => setTimeout(resolve, interval));
-      }
+      log.error('[VK VIDEO] Video processing timeout');
+      return null;
+    } finally {
+      clearTimeout(timeoutId);
     }
-
-    log.error('[VK VIDEO] Video processing timeout');
-    return null;
   }
 
   /**
@@ -578,11 +721,14 @@ class VKPublishService {
         throw new Error(error);
       }
 
+      // ✅ ОПТИМИЗАЦИЯ: Используем async проверку вместо синхронной
       // Проверяем существование файла
-      if (!fs.existsSync(attachment.path)) {
-        const error = `Файл не найден по пути: ${attachment.path}. Убедитесь, что файл сохранен на диск.`;
+      try {
+        await fs.promises.access(attachment.path, fs.constants.F_OK);
+      } catch (error) {
+        const errorMsg = `Файл не найден по пути: ${attachment.path}. Убедитесь, что файл сохранен на диск.`;
         log.error('[VK PHOTO] ОШИБКА: File not found', { path: attachment.path, attachmentId: attachment.id });
-        throw new Error(error);
+        throw new Error(errorMsg);
       }
 
       // 1. Получаем URL для загрузки
@@ -624,13 +770,18 @@ class VKPublishService {
     try {
       const params = new URLSearchParams({
         access_token: token.accessToken,
-        v: VK_CONFIG.apiVersion,
+        v: config.vk.apiVersion,
         group_id: ownerId < 0 ? Math.abs(ownerId).toString() : ''
       });
 
       const url = `https://api.vk.com/method/photos.getWallUploadServer?${params.toString()}`;
       
-      const response = await fetch(url);
+      // ✅ ОПТИМИЗАЦИЯ: Добавляем таймаут для fetch
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 сек
+      
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
       const data = await response.json();
 
       if (data.error) {
@@ -660,10 +811,16 @@ class VKPublishService {
       const formData = new FormData();
       formData.append('photo', fs.createReadStream(filePath));
 
+      // ✅ ОПТИМИЗАЦИЯ: Добавляем таймаут для fetch
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 сек для загрузки
+
       const response = await fetch(uploadUrl, {
         method: 'POST',
-        body: formData
+        body: formData,
+        signal: controller.signal
       });
+      clearTimeout(timeoutId);
 
       const data = await response.json();
 
@@ -690,7 +847,7 @@ class VKPublishService {
     try {
       const params = new URLSearchParams({
         access_token: token.accessToken,
-        v: VK_CONFIG.apiVersion,
+        v: config.vk.apiVersion,
         user_id: ownerId > 0 ? ownerId.toString() : ''
       });
 
@@ -707,7 +864,12 @@ class VKPublishService {
 
       const url = `https://api.vk.com/method/photos.saveWallPhoto?${params.toString()}`;
       
-      const response = await fetch(url);
+      // ✅ ОПТИМИЗАЦИЯ: Добавляем таймаут для fetch
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 сек
+      
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
       const data = await response.json();
 
       if (data.error) {

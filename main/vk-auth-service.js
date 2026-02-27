@@ -1,57 +1,31 @@
 /**
  * VK Auth Service - OAuth 2.0 для VK в Electron Desktop-приложении
- * 
+ *
  * Используется Implicit Flow с кастомным протоколом redirect (smmphoenix://auth)
- * 
+ *
  * ПОЧЕМУ Implicit Flow:
  * - Не требует хранения client_secret (безопасно для Electron)
  * - Токен возвращается сразу в URL fragment
  * - Поддерживается VK для standalone приложений
  * - Кастомный протокол надежнее localhost (нет конфликтов портов)
- * 
+ *
  * VK OAuth Documentation: https://dev.vk.com/api/access-token/implicit-flow-user
  */
 
 const { BrowserWindow, session, protocol } = require('electron');
 const databaseService = require('./database-service');
-const VK_CONFIG = require('./vk-config');
+const config = require('./config');
+const { createModuleLogger } = require('./logger');
 
-/**
- * Безопасный логгер для маскирования чувствительных данных
- */
-const log = {
-  info: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.log(`[VK Auth INFO] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  error: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.error(`[VK Auth ERROR] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  warn: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.warn(`[VK Auth WARN] ${new Date().toISOString()} - ${message}`, safeData);
-  }
-};
-
-/**
- * Маскирование чувствительных данных
- */
-function sanitizeData(data) {
-  const sensitiveKeys = ['token', 'password', 'secret', 'accessToken', 'refreshToken', 'access_token'];
-  const sanitized = { ...data };
-
-  for (const key of Object.keys(sanitized)) {
-    if (sensitiveKeys.some(sk => key.toLowerCase().includes(sk))) {
-      sanitized[key] = '***REDACTED***';
-    }
-  }
-
-  return sanitized;
-}
+// Создаём логгер для модуля
+const log = createModuleLogger('VK Auth');
 
 /**
  * Сервис авторизации VK
+ * 
+ * ГИБРИДНЫЙ ПОДХОД:
+ * - VK Mini App: Используется VK Bridge (VKWebAppGetAuthToken)
+ * - Electron Desktop: Используется OAuth 2.0 Implicit Flow
  */
 class VKAuthService {
   constructor() {
@@ -76,34 +50,45 @@ class VKAuthService {
   }
 
   /**
-   * Запуск процесса авторизации
+   * Запуск процесса авторизации (ГИБРИДНЫЙ ПОДХОД)
+   * @param {Object} options - Опции авторизации
+   * @param {boolean} options.forceOAuth - Принудительно использовать OAuth (для Electron)
    * @returns {Promise<Object>} Результат авторизации с токеном
    */
-  async startAuth() {
-    log.info('Запуск авторизации VK...');
+  async startAuth(options = {}) {
+    const { forceOAuth = false } = options;
+    
+    log.info('Запуск авторизации VK...', { forceOAuth });
 
-    // Проверяем, есть ли pre-configured токен
-    if (VK_CONFIG.accessToken) {
+    // ГИБРИДНЫЙ ПОДХОД:
+    // 1. Если токен передан напрямую (от VK Bridge через renderer)
+    if (options.accessToken) {
+      log.info('Авторизация через токен (VK Bridge)');
+      return this.authWithToken(options.accessToken, options.userId);
+    }
+
+    // 2. Проверяем, есть ли pre-configured токен в .env
+    if (config.vk.accessToken) {
       log.info('Используется pre-configured токен VK');
-      
+
       // Формируем данные токена из конфигурации
       const tokenData = {
-        accessToken: VK_CONFIG.accessToken,
+        accessToken: config.vk.accessToken,
         refreshToken: null,
         expiresAt: null, // Бессрочный токен
-        userId: VK_CONFIG.userId || null,
+        userId: config.vk.userId || null,
         createdAt: Date.now()
       };
 
       // Сохраняем токен в БД
       try {
         await this.saveToken(tokenData);
-        
+
         // Получаем информацию о пользователе через VK API
         const userInfo = await this.getUserInfo();
-        
+
         log.info('Pre-configured токен сохранён', { userId: tokenData.userId });
-        
+
         return {
           success: true,
           userId: tokenData.userId,
@@ -117,6 +102,72 @@ class VKAuthService {
       }
     }
 
+    // 3. OAuth 2.0 Implicit Flow для Electron Desktop
+    if (forceOAuth || !options.useBridge) {
+      log.info('Авторизация через OAuth 2.0 Implicit Flow (Electron Desktop)');
+      return this.startOAuth();
+    }
+
+    // 4. По умолчанию используем OAuth для Desktop
+    log.info('Авторизация через OAuth 2.0 (по умолчанию)');
+    return this.startOAuth();
+  }
+
+  /**
+   * Авторизация через токен (полученный от VK Bridge)
+   * @param {string} accessToken - Токен доступа от VK Bridge
+   * @param {number} userId - ID пользователя от VK Bridge
+   * @returns {Promise<Object>} Результат авторизации
+   */
+  async authWithToken(accessToken, userId = null) {
+    try {
+      log.info('Авторизация через токен VK Bridge');
+
+      // Формируем данные токена
+      const tokenData = {
+        accessToken,
+        refreshToken: null,
+        expiresAt: null, // Токен VK Bridge бессрочный
+        userId: userId ? String(userId) : null,
+        createdAt: Date.now()
+      };
+
+      // Если userId не передан, получаем через VK API
+      if (!userId) {
+        const userInfo = await this.getUserInfo(accessToken);
+        if (userInfo?.id) {
+          tokenData.userId = String(userInfo.id);
+          tokenData.firstName = userInfo.first_name;
+          tokenData.lastName = userInfo.last_name;
+        }
+      }
+
+      // Сохраняем токен в БД
+      await this.saveToken(tokenData);
+
+      log.info('Токен VK Bridge сохранён', { userId: tokenData.userId });
+
+      return {
+        success: true,
+        userId: tokenData.userId,
+        firstName: tokenData.firstName || null,
+        lastName: tokenData.lastName || null,
+        platform: 'vk'
+      };
+    } catch (error) {
+      log.error('Ошибка при авторизации через токен', { error: error.message });
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * Запуск OAuth 2.0 Implicit Flow для Electron Desktop
+   * @returns {Promise<Object>} Результат авторизации
+   */
+  async startOAuth() {
     // Регистрируем протокол если еще не зарегистрирован
     if (!this.protocolRegistered) {
       this.registerProtocol();
@@ -155,7 +206,7 @@ class VKAuthService {
 
       // Перехватываем навигацию для обработки redirect
       this.authWindow.webContents.on('will-navigate', (event, url) => {
-        if (url.startsWith(VK_CONFIG.redirectUri)) {
+        if (url.startsWith(config.vk.redirectUri)) {
           event.preventDefault();
           this.handleRedirect(new URL(url).hash);
         }
@@ -163,7 +214,7 @@ class VKAuthService {
 
       // Перехватываем перенаправления
       this.authWindow.webContents.on('did-redirect-navigation', (event, url) => {
-        if (url.startsWith(VK_CONFIG.redirectUri)) {
+        if (url.startsWith(config.vk.redirectUri)) {
           this.handleRedirect(new URL(url).hash);
         }
       });
@@ -172,7 +223,7 @@ class VKAuthService {
       this.authWindow.on('closed', () => {
         log.info('Окно авторизации закрыто');
         this.authWindow = null;
-        
+
         // Если авторизация не завершена, отклоняем promise
         if (this.authPromise) {
           this.authReject(new Error('Авторизация отменена пользователем'));
@@ -202,16 +253,16 @@ class VKAuthService {
    */
   buildAuthUrl() {
     const params = new URLSearchParams({
-      client_id: VK_CONFIG.clientId,
-      redirect_uri: VK_CONFIG.redirectUri,
-      display: VK_CONFIG.display,
-      scope: VK_CONFIG.scope,
-      response_type: VK_CONFIG.responseType,
-      v: VK_CONFIG.apiVersion,
+      client_id: config.vk.clientId,
+      redirect_uri: config.vk.redirectUri,
+      display: config.vk.display,
+      scope: config.vk.scope,
+      response_type: config.vk.responseType,
+      v: config.vk.apiVersion,
       state: this.generateState()
     });
 
-    return `${VK_CONFIG.authUrl}?${params.toString()}`;
+    return `${config.vk.authUrl}?${params.toString()}`;
   }
 
   /**
@@ -486,7 +537,7 @@ class VKAuthService {
       }
 
       // Проверяем токен через VK API
-      const validateUrl = `https://api.vk.com/method/users.get?access_token=${token.accessToken}&v=${VK_CONFIG.apiVersion}`;
+      const validateUrl = `https://api.vk.com/method/users.get?access_token=${token.accessToken}&v=${config.vk.apiVersion}`;
       
       const response = await fetch(validateUrl);
       const data = await response.json();
@@ -589,7 +640,7 @@ class VKAuthService {
         return null;
       }
 
-      const url = `https://api.vk.com/method/users.get?access_token=${token.accessToken}&v=${VK_CONFIG.apiVersion}&fields=photo_200`;
+      const url = `https://api.vk.com/method/users.get?access_token=${token.accessToken}&v=${config.vk.apiVersion}&fields=photo_200`;
       
       const response = await fetch(url);
       const data = await response.json();
@@ -662,7 +713,7 @@ class VKAuthService {
       // Формируем URL для получения групп
       const params = new URLSearchParams({
         access_token: token.accessToken,
-        v: VK_CONFIG.apiVersion,
+        v: config.vk.apiVersion,
         extended: '1',
         filter: 'admin,editor,moderator'
       });

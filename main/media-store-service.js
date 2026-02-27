@@ -49,16 +49,16 @@ class MediaStoreService {
    * Создание директории для медиафайлов
    * @private
    */
-  _ensureMediaDir() {
+  async _ensureMediaDir() {
     try {
       const { app } = require('electron');
       const userDataPath = app.getPath('userData');
       this.mediaDir = path.join(userDataPath, 'media');
       
-      if (!fs.existsSync(this.mediaDir)) {
-        fs.mkdirSync(this.mediaDir, { recursive: true });
-        log.info(`media directory created: ${this.mediaDir}`);
-      }
+      await fs.promises.mkdir(this.mediaDir, { recursive: true }).catch(() => {
+        // Игнорируем ошибку если директория уже существует
+      });
+      log.info(`media directory ensured: ${this.mediaDir}`);
     } catch (error) {
       log.error('failed to create media directory', { error: error.message });
     }
@@ -71,14 +71,16 @@ class MediaStoreService {
    */
   async addMedia(sourcePath) {
     try {
-      // Проверяем существование исходного файла
-      if (!fs.existsSync(sourcePath)) {
+      // Проверяем существование исходного файла (async)
+      try {
+        await fs.promises.access(sourcePath, fs.constants.F_OK);
+      } catch (error) {
         log.error('source file not found', { path: sourcePath });
         return null;
       }
 
-      // Получаем метаданные файла
-      const meta = mediaInspectorService.inspectMedia(sourcePath);
+      // Получаем метаданные файла (async)
+      const meta = await mediaInspectorService.inspectMedia(sourcePath);
       if (!meta) {
         log.error('failed to inspect media', { path: sourcePath });
         return null;
@@ -89,11 +91,11 @@ class MediaStoreService {
       const uniqueName = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}${ext}`;
       const targetPath = path.join(this.mediaDir, uniqueName);
 
-      // Копируем файл в директорию media
-      fs.copyFileSync(sourcePath, targetPath);
-      log.info(`file copied to media store`, { 
-        from: sourcePath, 
-        to: targetPath 
+      // Копируем файл в директорию media (async)
+      await fs.promises.copyFile(sourcePath, targetPath);
+      log.info(`file copied to media store`, {
+        from: sourcePath,
+        to: targetPath
       });
 
       // Создаем MediaItem
@@ -124,19 +126,20 @@ class MediaStoreService {
   }
 
   /**
-   * Добавить несколько медиафайлов в store
+   * Добавить несколько медиафайлов в store (параллельно)
    * @param {string[]} sourcePaths - Массив путей к исходным файлам
    * @returns {Promise<Object[]>} Массив MediaItem
    */
   async addMultipleMedia(sourcePaths) {
-    const mediaItems = [];
+    // Обрабатываем файлы параллельно с Promise.all
+    const results = await Promise.all(
+      sourcePaths.map(async (sourcePath) => {
+        return await this.addMedia(sourcePath);
+      })
+    );
 
-    for (const sourcePath of sourcePaths) {
-      const mediaItem = await this.addMedia(sourcePath);
-      if (mediaItem) {
-        mediaItems.push(mediaItem);
-      }
-    }
+    // Фильтруем null значения
+    const mediaItems = results.filter(item => item !== null);
 
     log.info(`added ${mediaItems.length}/${sourcePaths.length} media items`);
     return mediaItems;
@@ -209,10 +212,15 @@ class MediaStoreService {
         return false;
       }
 
-      // Удаляем файл
-      if (fs.existsSync(mediaItem.path)) {
-        fs.unlinkSync(mediaItem.path);
+      // Удаляем файл (async)
+      try {
+        await fs.promises.unlink(mediaItem.path);
         log.info(`file deleted`, { path: mediaItem.path });
+      } catch (error) {
+        // Игнорируем ошибку если файл уже удален
+        if (error.code !== 'ENOENT') {
+          log.error('error deleting file', { error: error.message, path: mediaItem.path });
+        }
       }
 
       // Удаляем из базы данных

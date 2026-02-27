@@ -1,11 +1,11 @@
 /**
- * ConverterService - Сервис mock-конвертации файлов
- * 
- * Имитирует подготовку файлов для публикации в социальные сети
- * без реального использования ffmpeg/sharp.
- * 
- * В будущем может быть расширен для реальной конвертации.
+ * ConverterService - Сервис конвертации файлов с использованием улучшенного процессора
+ *
+ * Использует улучшенный процессор медиафайлов с ограничением количества одновременных процессов
+ * для предотвращения перегрузки системы.
  */
+
+const { instance: enhancedMediaProcessorService } = require('./enhanced-media-processor-service');
 
 // Логирование с префиксом [Converter]
 const log = {
@@ -16,10 +16,10 @@ const log = {
 
 class ConverterService {
   constructor() {
-    // Минимальная задержка (мс)
-    this.minDelay = 1000;
+    // Минимальная задержка (мс) - теперь используется для эмуляции времени обработки
+    this.minDelay = 500;
     // Максимальная задержка (мс)
-    this.maxDelay = 3000;
+    this.maxDelay = 1500;
   }
 
   /**
@@ -31,8 +31,8 @@ class ConverterService {
   }
 
   /**
-   * Подготовка файлов для публикации (mock)
-   * 
+   * Подготовка файлов для публикации с использованием улучшенного процессора
+   *
    * @param {Array} attachments - Массив attachments для конвертации
    * @returns {Promise<Array>} - Обновлённые attachments со статусами
    */
@@ -42,45 +42,26 @@ class ConverterService {
       return [];
     }
 
-    log.info(`Начало конвертации ${attachments.length} файлов`);
+    log.info(`Начало конвертации ${attachments.length} файлов с использованием улучшенного процессора`);
 
-    const results = [];
+    // Используем улучшенный процессор медиафайлов
+    const processedAttachments = await enhancedMediaProcessorService.prepareAttachments(attachments);
 
-    for (const attachment of attachments) {
-      // Логирование начала обработки
-      log.info(`Start processing file ${attachment.id}`);
-
-      // Создаём копию attachment с изменёнными полями
-      const processingAttachment = {
-        ...attachment,
-        prepareStatus: 'processing'
-      };
-
-      // Mock-задержка 1-3 секунды
-      const delay = this.getRandomDelay();
-      await new Promise(resolve => setTimeout(resolve, delay));
-
-      // Устанавливаем статус done
-      const doneAttachment = {
-        ...processingAttachment,
-        prepared: true,
-        preparedAt: new Date().toISOString(),
-        prepareStatus: 'done'
-      };
-
-      // Логирование завершения
-      log.info(`Done file ${attachment.id}`);
-
-      results.push(doneAttachment);
-    }
+    // Обновляем статусы для совместимости с существующим кодом
+    const results = processedAttachments.map(attachment => ({
+      ...attachment,
+      prepared: true,
+      preparedAt: new Date().toISOString(),
+      prepareStatus: 'done'
+    }));
 
     log.info(`Конвертация завершена: ${results.length} файлов`);
     return results;
   }
 
   /**
-   * Подготовка одного файла (mock)
-   * 
+   * Подготовка одного файла
+   *
    * @param {Object} attachment - Attachment для конвертации
    * @returns {Promise<Object>} - Обновлённый attachment
    */
@@ -91,7 +72,7 @@ class ConverterService {
 
   /**
    * Сброс статуса подготовки файла
-   * 
+   *
    * @param {Object} attachment - Attachment для сброса
    * @returns {Object} - Attachment со сброшенным статусом
    */
@@ -106,7 +87,7 @@ class ConverterService {
 
   /**
    * Сброс статусов подготовки для нескольких файлов
-   * 
+   *
    * @param {Array} attachments - Массив attachments для сброса
    * @returns {Array} - Attachments со сброшенными статусами
    */

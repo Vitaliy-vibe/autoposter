@@ -14,54 +14,11 @@
 
 const { Bot } = require('@maxhub/max-bot-api');
 const databaseService = require('./database-service');
+const https = require('https');
+const { createModuleLogger } = require('./logger');
 
-/**
- * MAX getMyInfo() real response (validated):
- * {
- *   "user_id": 177376216,
- *   "username": "crazyautoposts",
- *   "name": "MAX Бот",
- *   "is_bot": true
- * }
- *
- * ВАЖНО: Это реальная ПЛАСКАЯ структура ответа MAX API.
- * НЕЛЬЗЯ использовать info.user.id или info.user.username
- * НУЖНО использовать: info.user_id → botId, info.username || info.name → botName
- */
-
-/**
- * Безопасный логгер для маскирования чувствительных данных
- */
-const log = {
-  info: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.log(`[MAX AUTH SERVICE] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  error: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.error(`[MAX AUTH SERVICE] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  warn: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.warn(`[MAX AUTH SERVICE] ${new Date().toISOString()} - ${message}`, safeData);
-  }
-};
-
-/**
- * Маскирование чувствительных данных
- */
-function sanitizeData(data) {
-  const sensitiveKeys = ['token', 'password', 'secret', 'accessToken', 'refreshToken'];
-  const sanitized = { ...data };
-
-  for (const key of Object.keys(sanitized)) {
-    if (sensitiveKeys.some(sk => key.toLowerCase().includes(sk))) {
-      sanitized[key] = '***REDACTED***';
-    }
-  }
-
-  return sanitized;
-}
+// Создаём логгер для модуля
+const log = createModuleLogger('MAX Auth');
 
 /**
  * Сервис авторизации MAX Bot API
@@ -478,21 +435,23 @@ class MaxAuthService {
         return { success: false, error: 'MAX bot token not found' };
       }
 
-      if (!token.userId) {
-        log.error('botId (userId) не найден в токене');
-        return { success: false, error: 'MAX botId not found' };
-      }
+      // Удалено: MAX токен НЕ содержит userId. Это ломало авторизацию.
 
       const url = `${this.apiBaseUrl || 'https://platform-api.max.ru'}/chats`;
 
-      log.info('Запрос к MAX API для получения чатов', { url, botId: token.userId });
+      log.info('Запрос к MAX API для получения чатов', { url });
+
+      const agent = new https.Agent({
+        rejectUnauthorized: false
+      });
 
       const response = await fetch(url, {
         method: 'GET',
         headers: {
           'Authorization': token.accessToken,
           'Content-Type': 'application/json'
-        }
+        },
+        agent
       });
 
       const data = await response.json();
@@ -534,9 +493,11 @@ class MaxAuthService {
         chats: data.chats || []
       };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      log.error('Ошибка при получении списка чатов', { error: errorMessage });
-      return { success: false, error: errorMessage };
+      log.error('MAX FETCH ERROR', {
+        message: error.message,
+        stack: error.stack
+      });
+      return { success: false, error: error.message };
     }
   }
 

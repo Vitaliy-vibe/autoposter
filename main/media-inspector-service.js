@@ -113,11 +113,11 @@ function getMediaType(ext) {
 /**
  * Безопасно прочитать размер файла
  * @param {string} filePath - Путь к файлу
- * @returns {number|null} - Размер файла в байтах или null
+ * @returns {Promise<number|null>} - Размер файла в байтах или null
  */
-function getFileSize(filePath) {
+async function getFileSize(filePath) {
   try {
-    const stats = fs.statSync(filePath);
+    const stats = await fs.promises.stat(filePath);
     return stats.size;
   } catch (error) {
     log.error(`Ошибка при получении размера файла: ${filePath}`, { error: error.message });
@@ -129,14 +129,14 @@ function getFileSize(filePath) {
  * Прочитать заголовок файла (первые N байт)
  * @param {string} filePath - Путь к файлу
  * @param {number} bytes - Количество байт для чтения
- * @returns {Buffer|null} - Буфер с данными или null
+ * @returns {Promise<Buffer|null>} - Буфер с данными или null
  */
-function readFileHeader(filePath, bytes = 24) {
+async function readFileHeader(filePath, bytes = 24) {
   try {
     const buffer = Buffer.alloc(bytes);
-    const fd = fs.openSync(filePath, 'r');
-    const bytesRead = fs.readSync(fd, buffer, 0, bytes, 0);
-    fs.closeSync(fd);
+    const fd = await fs.promises.open(filePath, 'r');
+    const { bytesRead } = await fd.read(buffer, 0, bytes, 0);
+    await fd.close();
     return buffer.slice(0, bytesRead);
   } catch (error) {
     log.error(`Ошибка при чтении заголовка файла: ${filePath}`, { error: error.message });
@@ -252,11 +252,11 @@ function getWebpDimensions(header) {
  * Безопасно получить размеры изображения
  * @param {string} filePath - Путь к файлу
  * @param {string} ext - Расширение файла
- * @returns {{width: number, height: number} | null} - Размеры или null
+ * @returns {Promise<{width: number, height: number} | null>} - Размеры или null
  */
-function getImageDimensions(filePath, ext) {
+async function getImageDimensions(filePath, ext) {
   try {
-    const header = readFileHeader(filePath, 30);
+    const header = await readFileHeader(filePath, 30);
     if (!header) {
       return null;
     }
@@ -355,20 +355,20 @@ function formatSize(bytes) {
 /**
  * Инспектировать изображение
  * @param {string} filePath - Путь к файлу
- * @returns {Object|null} - Объект MediaMeta или null
+ * @returns {Promise<Object|null>} - Объект MediaMeta или null
  */
-function inspectImage(filePath) {
+async function inspectImage(filePath) {
   try {
     const ext = getFileExtension(filePath);
     const fileName = path.basename(filePath);
-    const size = getFileSize(filePath);
+    const size = await getFileSize(filePath);
 
     if (size === null) {
       log.warn(`Не удалось получить размер изображения: ${filePath}`);
       return null;
     }
 
-    const dimensions = getImageDimensions(filePath, ext);
+    const dimensions = await getImageDimensions(filePath, ext);
     const warnings = checkImageWarnings(size);
 
     const meta = {
@@ -400,13 +400,13 @@ function inspectImage(filePath) {
 /**
  * Инспектировать видео
  * @param {string} filePath - Путь к файлу
- * @returns {Object|null} - Объект MediaMeta или null
+ * @returns {Promise<Object|null>} - Объект MediaMeta или null
  */
-function inspectVideo(filePath) {
+async function inspectVideo(filePath) {
   try {
     const ext = getFileExtension(filePath);
     const fileName = path.basename(filePath);
-    const size = getFileSize(filePath);
+    const size = await getFileSize(filePath);
 
     if (size === null) {
       log.warn(`Не удалось получить размер видео: ${filePath}`);
@@ -445,17 +445,17 @@ function inspectVideo(filePath) {
 /**
  * Инспектировать медиафайл (автоматическое определение типа)
  * @param {string} filePath - Путь к файлу
- * @returns {Object|null} - Объект MediaMeta или null
+ * @returns {Promise<Object|null>} - Объект MediaMeta или null
  */
-function inspectMedia(filePath) {
+async function inspectMedia(filePath) {
   try {
     const ext = getFileExtension(filePath);
     const mediaType = getMediaType(ext);
 
     if (mediaType === 'image') {
-      return inspectImage(filePath);
+      return await inspectImage(filePath);
     } else if (mediaType === 'video') {
-      return inspectVideo(filePath);
+      return await inspectVideo(filePath);
     } else {
       log.warn(`skipped meta (unsupported): ${filePath}`, { ext });
       return null;
@@ -467,21 +467,21 @@ function inspectMedia(filePath) {
 }
 
 /**
- * Инспектировать несколько файлов
+ * Инспектировать несколько файлов (параллельно)
  * @param {string[]} filePaths - Массив путей к файлам
- * @returns {Object[]} - Массив объектов MediaMeta
+ * @returns {Promise<Object[]>} - Массив объектов MediaMeta
  */
-function inspectMultiple(filePaths) {
-  const results = [];
+async function inspectMultiple(filePaths) {
+  // Обрабатываем файлы параллельно с Promise.all для максимальной производительности
+  const results = await Promise.all(
+    filePaths.map(async (filePath) => {
+      const meta = await inspectMedia(filePath);
+      return meta;
+    })
+  );
 
-  for (const filePath of filePaths) {
-    const meta = inspectMedia(filePath);
-    if (meta) {
-      results.push(meta);
-    }
-  }
-
-  return results;
+  // Фильтруем null значения
+  return results.filter(meta => meta !== null);
 }
 
 module.exports = {

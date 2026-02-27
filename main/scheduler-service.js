@@ -51,6 +51,9 @@ class SchedulerService {
     this.mainWindow = null;
     this.databaseService = null;
     this.errorCount = 0;
+    this.taskStatuses = new Map(); // Map<postId, { status, startTime, endTime, error }>
+    this.fileCheckCache = new Map(); // ✅ ИСПРАВЛЕНИЕ БАГ #5: кэш для проверки файлов
+    this.cacheTimeout = 60000; // ✅ ИСПРАВЛЕНИЕ: 1 минута
   }
 
   /**
@@ -61,13 +64,47 @@ class SchedulerService {
   async initialize(mainWindow, databaseService) {
     this.mainWindow = mainWindow;
     this.databaseService = databaseService;
-    
+
     try {
       await this.loadPostsFromDatabase();
       log.info('Scheduler service initialized', { postsCount: this.posts.length });
     } catch (error) {
       log.error('Ошибка при инициализации scheduler', { error: error.message });
       throw error;
+    }
+  }
+
+  /**
+   * ✅ ИСПРАВЛЕНИЕ БАГ #5: Проверка файла с кэшированием
+   * @param {string} filePath - Путь к файлу
+   * @returns {boolean} - Существует ли файл
+   */
+  checkFileExists(filePath) {
+    const now = Date.now();
+    const cached = this.fileCheckCache.get(filePath);
+
+    // Если кэш актуален (< 1 минуты), используем его
+    if (cached && (now - cached.checkedAt) < this.cacheTimeout) {
+      return cached.exists;
+    }
+
+    // Иначе проверяем файл
+    const fs = require('fs');
+    const exists = fs.existsSync(filePath);
+    this.fileCheckCache.set(filePath, { exists, checkedAt: now });
+
+    return exists;
+  }
+
+  /**
+   * ✅ ИСПРАВЛЕНИЕ БАГ #5: Очистка устаревшего кэша
+   */
+  clearFileCheckCache() {
+    const now = Date.now();
+    for (const [filePath, cached] of this.fileCheckCache.entries()) {
+      if (now - cached.checkedAt > this.cacheTimeout) {
+        this.fileCheckCache.delete(filePath);
+      }
     }
   }
 
@@ -79,6 +116,7 @@ class SchedulerService {
       const scheduledPosts = await this.databaseService.getScheduledPosts();
       const now = new Date();
       const missedPosts = [];
+      const skippedPosts = [];
 
       // Проверяем пропущенные публикации
       for (const post of scheduledPosts) {
@@ -87,11 +125,57 @@ class SchedulerService {
           
           // Если время публикации прошло, помечаем как готовый
           if (scheduledTime <= now) {
+            // ✅ ИСПРАВЛЕНИЕ БАГ #5: используем кэшированную проверку файлов
+            const attachments = post.attachments || [];
+            const missingFiles = [];
+
+            for (const attachment of attachments) {
+              // Проверяем наличие path
+              if (!attachment.path) {
+                missingFiles.push({
+                  attachmentId: attachment.id,
+                  reason: 'path is missing'
+                });
+                continue;
+              }
+
+              // ✅ ИСПРАВЛЕНИЕ БАГ #5: используем кэшированную проверку
+              if (!this.checkFileExists(attachment.path)) {
+                missingFiles.push({
+                  attachmentId: attachment.id,
+                  path: attachment.path,
+                  reason: 'file not found'
+                });
+              }
+            }
+
+            // Если есть отсутствующие файлы, помечаем как skipped
+            if (missingFiles.length > 0) {
+              log.error(`Пропущенный пост ${post.id} содержит отсутствующие файлы`, {
+                postId: post.id,
+                missingFiles
+              });
+              this.setTaskStatus(post.id, 'skipped', {
+                error: 'Missing files',
+                missingFiles,
+                endTime: new Date().toISOString()
+              });
+              skippedPosts.push(post);
+              continue;
+            }
+
+            // Если файлы в порядке, помечаем как ready
             post.status = 'ready';
             post.updatedAt = new Date().toISOString();
             await this.databaseService.savePost(post);
             missedPosts.push(post);
             log.warn(`Обнаружен пропущенный пост: ${post.id}`, { scheduledAt: post.scheduledAt });
+            this.setTaskStatus(post.id, 'ready', {
+              endTime: new Date().toISOString()
+            });
+          } else {
+            // Пост запланирован на будущее, устанавливаем статус scheduled
+            this.setTaskStatus(post.id, 'scheduled');
           }
         }
       }
@@ -105,7 +189,8 @@ class SchedulerService {
 
       log.info(`Посты загружены из БД`, {
         total: scheduledPosts.length,
-        missed: missedPosts.length
+        missed: missedPosts.length,
+        skipped: skippedPosts.length
       });
     } catch (error) {
       log.error('Ошибка при загрузке постов из БД', { error: error.message });
@@ -201,6 +286,10 @@ class SchedulerService {
   checkPosts() {
     const now = new Date();
     const readyPosts = [];
+    const skippedPosts = [];
+
+    // ✅ ИСПРАВЛЕНИЕ БАГ #5: очищаем устаревший кэш
+    this.clearFileCheckCache();
 
     log.info('Проверка постов...');
 
@@ -218,32 +307,34 @@ class SchedulerService {
 
         const scheduledTime = new Date(post.scheduledAt);
 
-        // Если время пришло, помечаем пост как готовый
-        if (scheduledTime <= now) {
-          // ЯВНАЯ ВАЛИДАЦИЯ: проверяем, что все файлы существуют
-          const attachments = post.attachments || [];
-          const missingFiles = [];
+        // Помечаем задачу как scheduled
+        this.setTaskStatus(post.id, 'scheduled');
 
-          for (const attachment of attachments) {
-            // Проверяем наличие path
-            if (!attachment.path) {
-              missingFiles.push({
-                attachmentId: attachment.id,
-                reason: 'path is missing'
-              });
-              continue;
-            }
+          // Если время пришло, помечаем пост как готовый
+          if (scheduledTime <= now) {
+            // ✅ ИСПРАВЛЕНИЕ БАГ #5: используем кэшированную проверку файлов
+            const attachments = post.attachments || [];
+            const missingFiles = [];
 
-            // Проверяем существование файла
-            const fs = require('fs');
-            if (!fs.existsSync(attachment.path)) {
-              missingFiles.push({
-                attachmentId: attachment.id,
-                path: attachment.path,
-                reason: 'file not found'
-              });
+            for (const attachment of attachments) {
+              // Проверяем наличие path
+              if (!attachment.path) {
+                missingFiles.push({
+                  attachmentId: attachment.id,
+                  reason: 'path is missing'
+                });
+                continue;
+              }
+
+              // ✅ ИСПРАВЛЕНИЕ БАГ #5: используем кэшированную проверку
+              if (!this.checkFileExists(attachment.path)) {
+                missingFiles.push({
+                  attachmentId: attachment.id,
+                  path: attachment.path,
+                  reason: 'file not found'
+                });
+              }
             }
-          }
 
           // Если есть отсутствующие файлы, логируем ошибку и пропускаем пост
           if (missingFiles.length > 0) {
@@ -251,16 +342,27 @@ class SchedulerService {
               postId: post.id,
               missingFiles
             });
+            // Помечаем задачу как skipped
+            this.setTaskStatus(post.id, 'skipped', { error: 'Missing files', missingFiles });
+            skippedPosts.push(post);
             // Не помечаем пост как готовый, если файлы отсутствуют
             continue;
           }
 
           readyPosts.push(post);
           log.info(`Пост готов к публикации`, { postId: post.id });
+          // Помечаем задачу как running
+          this.setTaskStatus(post.id, 'running');
+        } else {
+          // Если задача запланирована на будущее, пропускаем её
+          this.setTaskStatus(post.id, 'skipped');
+          skippedPosts.push(post);
         }
       } catch (error) {
         log.error(`Ошибка при проверке поста ${post.id}`, { error: error.message });
         this.errorCount++;
+        // Помечаем задачу как failed
+        this.setTaskStatus(post.id, 'failed', { error: error.message });
         // Продолжаем проверку других постов
       }
     }
@@ -272,10 +374,19 @@ class SchedulerService {
       } catch (error) {
         log.error(`Ошибка при отправке уведомления для поста ${post.id}`, { error: error.message });
         this.errorCount++;
+        // Помечаем задачу как failed
+        this.setTaskStatus(post.id, 'failed', { error: error.message });
       }
     }
 
-    if (readyPosts.length === 0) {
+    // Логируем пропущенные посты
+    if (skippedPosts.length > 0) {
+      log.warn(`Пропущено постов: ${skippedPosts.length}`, {
+        skippedPosts: skippedPosts.map(p => ({ id: p.id, title: p.title }))
+      });
+    }
+
+    if (readyPosts.length === 0 && skippedPosts.length === 0) {
       log.info('Нет готовых постов');
     }
   }
@@ -297,6 +408,49 @@ class SchedulerService {
   }
 
   /**
+   * Установка статуса задачи
+   * @param {string} postId - ID поста
+   * @param {string} status - Статус: scheduled, running, done, failed, skipped
+   * @param {Object} metadata - Дополнительные данные (error, startTime, endTime)
+   */
+  setTaskStatus(postId, status, metadata = {}) {
+    const taskStatus = {
+      status,
+      startTime: metadata.startTime || new Date().toISOString(),
+      endTime: metadata.endTime || null,
+      error: metadata.error || null
+    };
+    
+    this.taskStatuses.set(postId, taskStatus);
+    
+    log.info(`Статус задачи обновлён`, {
+      postId,
+      status,
+      error: taskStatus.error
+    });
+  }
+
+  /**
+   * Получение статуса задачи
+   * @param {string} postId - ID поста
+   * @returns {Object|null} Статус задачи или null
+   */
+  getTaskStatus(postId) {
+    return this.taskStatuses.get(postId) || null;
+  }
+
+  /**
+   * Получение всех статусов задач
+   * @returns {Array} Массив статусов задач
+   */
+  getAllTaskStatuses() {
+    return Array.from(this.taskStatuses.entries()).map(([postId, status]) => ({
+      postId,
+      ...status
+    }));
+  }
+
+  /**
    * Получение статуса планировщика
    */
   getStatus() {
@@ -304,7 +458,8 @@ class SchedulerService {
       isRunning: this.isRunning,
       checkInterval: this.checkInterval,
       postsCount: this.posts.length,
-      errorCount: this.errorCount
+      errorCount: this.errorCount,
+      taskStatusesCount: this.taskStatuses.size
     };
   }
 
@@ -314,6 +469,52 @@ class SchedulerService {
   resetErrorCount() {
     this.errorCount = 0;
     log.info('Счётчик ошибок сброшен');
+  }
+
+  /**
+   * Очистка статусов задач
+   */
+  clearTaskStatuses() {
+    this.taskStatuses.clear();
+    log.info('Статусы задач очищены');
+  }
+
+  /**
+   * Установка статуса задачи как выполненной
+   * @param {string} postId - ID поста
+   */
+  markTaskAsDone(postId) {
+    this.setTaskStatus(postId, 'done', {
+      endTime: new Date().toISOString()
+    });
+    log.info(`Задача помечена как выполненная`, { postId });
+  }
+
+  /**
+   * Обработка завершения публикации поста
+   * @param {string} postId - ID поста
+   */
+  async handlePostPublished(postId) {
+    try {
+      // Находим пост в списке
+      const post = this.posts.find(p => p.id === postId);
+      if (post) {
+        // Обновляем статус поста на published
+        post.status = 'published';
+        post.publishedAt = new Date().toISOString();
+        post.updatedAt = new Date().toISOString();
+
+        // Сохраняем в базу данных
+        await this.databaseService.savePost(post);
+
+        // Помечаем задачу как done
+        this.markTaskAsDone(postId);
+
+        log.info(`Пост успешно опубликован`, { postId });
+      }
+    } catch (error) {
+      log.error(`Ошибка при обработке завершения публикации поста ${postId}`, { error: error.message });
+    }
   }
 
   /**

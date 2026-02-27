@@ -4,6 +4,10 @@ import './index.css';
 import App from './App';
 import { initVkApp } from './utils/vkBridge';
 import { isElectron, getPlatformInfo } from './utils/platform';
+import { initGlobalErrorHandlers } from './utils/error-handler';
+
+// Инициализируем глобальные обработчики ошибок ПЕРЕД всем остальным
+initGlobalErrorHandlers();
 
 // Логирование в консоль
 const log = {

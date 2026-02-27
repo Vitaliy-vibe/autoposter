@@ -434,36 +434,31 @@ class DatabaseService {
    */
   savePost(post) {
     return new Promise((resolve, reject) => {
+      const now = new Date().toISOString();
+      const createdAt = post.createdAt || now;
+      const updatedAt = post.updatedAt || now;
+      
       this.db.run(`
         INSERT INTO posts (id, title, content, status, scheduledAt, createdAt, updatedAt, attachments, isPublishing, publishedAt, targets)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
-          title = ?,
-          content = ?,
-          status = ?,
-          scheduledAt = ?,
-          updatedAt = ?,
-          attachments = ?,
-          isPublishing = ?,
-          publishedAt = ?,
-          targets = ?
+          title = excluded.title,
+          content = excluded.content,
+          status = excluded.status,
+          scheduledAt = excluded.scheduledAt,
+          updatedAt = excluded.updatedAt,
+          attachments = excluded.attachments,
+          isPublishing = excluded.isPublishing,
+          publishedAt = excluded.publishedAt,
+          targets = excluded.targets
       `, [
         post.id,
-        post.title,
-        post.content,
-        post.status,
+        post.title || '',
+        post.content || '',
+        post.status || 'draft',
         post.scheduledAt || null,
-        post.createdAt,
-        post.updatedAt,
-        JSON.stringify(post.attachments || []),
-        post.isPublishing ? 1 : 0,
-        post.publishedAt || null,
-        JSON.stringify(post.targets || []),
-        post.title,
-        post.content,
-        post.status,
-        post.scheduledAt || null,
-        post.updatedAt,
+        createdAt,
+        updatedAt,
         JSON.stringify(post.attachments || []),
         post.isPublishing ? 1 : 0,
         post.publishedAt || null,
@@ -474,7 +469,7 @@ class DatabaseService {
           reject(err);
           return;
         }
-        
+
         log.info(`Пост сохранён: ${post.id}`, { changes: this.changes });
         resolve({ changes: this.changes });
       });
@@ -611,7 +606,84 @@ class DatabaseService {
           reject(err);
           return;
         }
-        
+
+        const posts = rows.map(row => ({
+          id: row.id,
+          title: row.title,
+          content: row.content,
+          status: row.status,
+          scheduledAt: row.scheduledAt,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          attachments: JSON.parse(row.attachments || '[]'),
+          isPublishing: row.isPublishing === 1,
+          publishedAt: row.publishedAt,
+          targets: row.targets ? JSON.parse(row.targets) : []
+        }));
+        resolve(posts);
+      });
+    });
+  }
+
+  /**
+   * Получение готовых к публикации постов для конкретной платформы
+   * @param {string} platform - Платформа ('vk', 'telegram', 'ok', 'max')
+   */
+  getReadyPostsForPlatform(platform) {
+    return new Promise((resolve, reject) => {
+      // ✅ ОПТИМИЗАЦИЯ: используем JSON_EXTRACT для более быстрого поиска
+      // SQLite поддерживает JSON функции с версии 3.38.0
+      this.db.all(`
+        SELECT * FROM posts
+        WHERE status = 'ready'
+        AND (
+          targets LIKE ? OR
+          json_extract(targets, '$[0].platform') = ? OR
+          json_extract(targets, '$[1].platform') = ? OR
+          json_extract(targets, '$[2].platform') = ? OR
+          json_extract(targets, '$[3].platform') = ?
+        )
+        ORDER BY createdAt ASC
+      `, [`%${platform}%`, platform, platform, platform, platform, platform], (err, rows) => {
+        if (err) {
+          // Если JSON функции не поддерживаются, возвращаемся к LIKE
+          log.warn('JSON функции не поддерживаются, используем LIKE', { error: err.message });
+          this.db.all(`
+            SELECT * FROM posts
+            WHERE status = 'ready'
+            AND targets LIKE ?
+            ORDER BY createdAt ASC
+          `, [`%${platform}%`], (err, rows) => {
+            if (err) {
+              log.error('Ошибка при получении готовых постов для платформы', { error: err.message, platform });
+              reject(err);
+              return;
+            }
+
+            const posts = rows.map(row => ({
+              id: row.id,
+              title: row.title,
+              content: row.content,
+              status: row.status,
+              scheduledAt: row.scheduledAt,
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+              attachments: JSON.parse(row.attachments || '[]'),
+              isPublishing: row.isPublishing ===1,
+              publishedAt: row.publishedAt,
+              targets: row.targets ? JSON.parse(row.targets) : []
+            }));
+            resolve(posts);
+          });
+          return;
+        }
+
+        if (err) {
+          log.error('Ошибка при получении готовых постов для платформы', { error: err.message, platform });
+          reject(err);
+          return;
+        }
+
         const posts = rows.map(row => ({
           id: row.id,
           title: row.title,

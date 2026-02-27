@@ -8,54 +8,19 @@
  * - photosV2.upload: https://apiok.ru/ru/doc/methods/rest/photosV2/photosV2.upload
  */
 
-const VK_CONFIG = require('./vk-config');
+const config = require('./config');
 const databaseService = require('./database-service');
 const fs = require('fs');
 const FormData = require('form-data');
-const mediaProcessorService = require('./media-processor-service');
+const { instance: mediaProcessorService, processMediaForOk } = require('./media-processor-service');
 require('dotenv').config();
+const { createModuleLogger } = require('./logger');
 
-// OK API Configuration
-const OK_CONFIG = {
-  appId: process.env.OK_APP_ID,
-  publicKey: process.env.OK_PUBLIC_KEY,
-  secretKey: process.env.OK_SECRET_KEY,
-  redirectUri: process.env.OK_REDIRECT_URI
-};
+// OK API Configuration (из центрального config)
+const OK_CONFIG = config.ok;
 
-/**
- * Безопасный логгер для маскирования чувствительных данных
- */
-const log = {
-  info: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.log(`[OK PUBLISH INFO] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  error: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.error(`[OK PUBLISH ERROR] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  warn: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.warn(`[OK PUBLISH WARN] ${new Date().toISOString()} - ${message}`, safeData);
-  }
-};
-
-/**
- * Маскирование чувствительных данных
- */
-function sanitizeData(data) {
-  const sensitiveKeys = ['token', 'password', 'secret', 'accessToken', 'refreshToken', 'access_token'];
-  const sanitized = { ...data };
-
-  for (const key of Object.keys(sanitized)) {
-    if (sensitiveKeys.some(sk => key.toLowerCase().includes(sk))) {
-      sanitized[key] = '***REDACTED***';
-    }
-  }
-
-  return sanitized;
-}
+// Создаём логгер для модуля
+const log = createModuleLogger('OK Publish');
 
 /**
  * Сервис публикации в OK
@@ -70,7 +35,7 @@ class OKPublishService {
    * @param {Object} attachment - Вложение для проверки
    * @returns {Object} Результат валидации { valid, error }
    */
-  validateAttachment(attachment) {
+  async validateAttachment(attachment) {
     const fs = require('fs');
     const limits = {
       maxSize: 50 * 1024 * 1024, // 50 MB
@@ -78,17 +43,42 @@ class OKPublishService {
       supportedVideoFormats: ['mp4', 'mov', 'webm']
     };
 
-    // Проверяем, что path существует для локальных файлов
-    if (attachment.path && fs.existsSync(attachment.path)) {
-      const stats = fs.statSync(attachment.path);
+    // КРИТИЧЕСКАЯ ПРОВЕРКА: path должен существовать и быть не пустым
+    if (!attachment.path || typeof attachment.path !== 'string' || attachment.path.trim() === '') {
+      log.error(`[OK VALIDATE ATTACHMENT] PATH НЕ ЗАДАН ИЛИ ПУСТ!`, {
+        attachmentId: attachment.id,
+        type: attachment.type,
+        name: attachment.name,
+        path: attachment.path
+      });
+      return { valid: false, error: `Path is required and cannot be empty` };
+    }
+
+    // Проверяем существование файла (async)
+    try {
+      await fs.promises.access(attachment.path, fs.constants.F_OK);
+    } catch (error) {
+      log.error(`[OK VALIDATE ATTACHMENT] ФАЙЛ НЕ НАЙДЕН!`, {
+        attachmentId: attachment.id,
+        path: attachment.path,
+        error: error.message
+      });
+      return { valid: false, error: `File not found: ${attachment.path}` };
+    }
+
+    // Проверяем размер файла (async)
+    try {
+      const stats = await fs.promises.stat(attachment.path);
       if (stats.size > limits.maxSize) {
         return { valid: false, error: 'Attachment too large (max 50 MB)' };
       }
-    } else if (attachment.size) {
-      // Если это URL-вложение, проверяем size
-      if (attachment.size > limits.maxSize) {
-        return { valid: false, error: 'Attachment too large (max 50 MB)' };
-      }
+    } catch (error) {
+      log.error(`[OK VALIDATE ATTACHMENT] Ошибка при проверке размера файла`, {
+        attachmentId: attachment.id,
+        path: attachment.path,
+        error: error.message
+      });
+      return { valid: false, error: `Cannot check file size: ${error.message}` };
     }
 
     if (attachment.type === 'image') {
@@ -160,8 +150,13 @@ class OKPublishService {
       };
     }
 
-    // Фильтруем только OK targets (используем platform вместо provider для надежности)
-    const targets = allTargets.filter(t => t.platform === 'ok' || t.provider === 'ok');
+    // Фильтруем только OK targets
+    // Используем platform/provider, и если их нет - определяем по типу target
+    const targets = allTargets.filter(t => {
+      if (t.platform === 'ok' || t.provider === 'ok') return true;
+      // Fallback: определяем по типу target
+      return t.type && (t.type.startsWith('ok_'));
+    });
     
     if (targets.length === 0) {
       log.warn(`[OK PUBLISH] Нет OK targets для публикации поста ${postId}`);
@@ -220,14 +215,15 @@ class OKPublishService {
     let finalResult;
     if (hasSuccess && !hasError) {
       log.info(`[OK PUBLISH] Пост ${postId} успешно опубликован во все OK targets`);
-      
+
       // Обновляем статус поста в БД
       const updatedPost = {
         ...post,
+        title: post.title || '', // ✅ ИСПРАВЛЕНИЕ: title обязателен для БД
         status: 'published',
         publishedAt: new Date().toISOString()
       };
-      
+
       await databaseService.savePost(updatedPost);
       
       finalResult = {
@@ -277,7 +273,11 @@ class OKPublishService {
     // Подготавливаем и обрабатываем media-файлы перед публикацией
     let processedAttachments = [];
     try {
-      processedAttachments = await mediaProcessorService.prepareAttachments(post.attachments || []);
+      // Process attachments using the new processMediaForOk function
+      for (const att of post.attachments || []) {
+        const filePath = await processMediaForOk(att.path, att.type);
+        processedAttachments.push({ ...att, path: filePath });
+      }
     } catch (error) {
       log.error('Error preparing media files', { error: error.message });
       return { success: false, error: 'Failed to prepare media files' };
@@ -323,9 +323,14 @@ class OKPublishService {
         sig: signature
       });
       const url = `https://api.ok.ru/fb.do?${urlParams.toString()}`;
-      
-      const response = await fetch(url);
-      
+
+      // Безопасный запрос с AbortController для предотвращения утечек памяти
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30000);
+
+      const response = await fetch(url, { signal: controller.signal })
+        .finally(() => clearTimeout(timeout));
+
       // Проверяем статус HTTP ответа
       if (!response.ok) {
         log.error('Ошибка HTTP при публикации в OK', { status: response.status, statusText: response.statusText, target });
@@ -381,7 +386,7 @@ class OKPublishService {
 
     for (const attachment of attachments) {
       // Валидируем вложение перед подготовкой
-      const validation = this.validateAttachment(attachment);
+      const validation = await this.validateAttachment(attachment);
       if (!validation.valid) {
         log.warn('Attachment validation failed', {
           error: validation.error,
@@ -433,9 +438,11 @@ class OKPublishService {
         return null;
       }
 
-      // Проверяем существование файла
-      if (!fs.existsSync(attachment.path)) {
-        log.warn('File not found', { path: attachment.path });
+      // Проверяем существование файла (async)
+      try {
+        await fs.promises.access(attachment.path, fs.constants.F_OK);
+      } catch (error) {
+        log.warn('File not found', { path: attachment.path, error: error.message });
         return null;
       }
 
@@ -504,9 +511,14 @@ class OKPublishService {
         sig: signature
       });
       const url = `https://api.ok.ru/fb.do?${urlParams.toString()}`;
-      
-      const response = await fetch(url);
-      
+
+      // Безопасный запрос с AbortController для предотвращения утечек памяти
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30000);
+
+      const response = await fetch(url, { signal: controller.signal })
+        .finally(() => clearTimeout(timeout));
+
       // Проверяем статус HTTP ответа
       if (!response.ok) {
         log.error('Ошибка HTTP при получении URL загрузки фото', { status: response.status, statusText: response.statusText });
@@ -542,10 +554,16 @@ class OKPublishService {
       const formData = new FormData();
       formData.append('pic1', fs.createReadStream(filePath));
 
+      // Безопасный запрос с AbortController для предотвращения утечек памяти
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 60000);
+
       const response = await fetch(uploadUrl, {
         method: 'POST',
-        body: formData
-      });
+        body: formData,
+        signal: controller.signal
+      })
+        .finally(() => clearTimeout(timeout));
 
       const data = await response.json();
 

@@ -1,0 +1,92 @@
+/**
+ * Logger Configuration
+ * ✅ ОПТИМИЗАЦИЯ: Централизованное управление логированием для уменьшения нагрузки
+ */
+
+// Уровни логирования
+const LOG_LEVELS = {
+  ERROR: 'error',
+  WARN: 'warn',
+  INFO: 'info',
+  DEBUG: 'debug'
+};
+
+// Текущий уровень логирования
+// В продакшене использовать только ERROR и WARN
+const CURRENT_LOG_LEVEL = process.env.NODE_ENV === 'production' ? LOG_LEVELS.WARN : LOG_LEVELS.DEBUG;
+
+// Приоритеты уровней (меньшее число = более высокий приоритет)
+const LOG_LEVEL_PRIORITY = {
+  [LOG_LEVELS.ERROR]: 0,
+  [LOG_LEVELS.WARN]: 1,
+  [LOG_LEVELS.INFO]: 2,
+  [LOG_LEVELS.DEBUG]: 3
+};
+
+/**
+ * Проверяет, нужно ли логировать сообщение
+ */
+function shouldLog(level) {
+  return LOG_LEVEL_PRIORITY[level] <= LOG_LEVEL_PRIORITY[CURRENT_LOG_LEVEL];
+}
+
+/**
+ * Безопасный логгер для маскирования чувствительных данных
+ */
+const logger = {
+  error: (message, data = {}) => {
+    if (shouldLog(LOG_LEVELS.ERROR)) {
+      const safeData = sanitizeData(data);
+      console.error(`[SMM Phoenix ERROR] ${new Date().toISOString()} - ${message}`, safeData);
+    }
+  },
+  warn: (message, data = {}) => {
+    if (shouldLog(LOG_LEVELS.WARN)) {
+      const safeData = sanitizeData(data);
+      console.warn(`[SMM Phoenix WARN] ${new Date().toISOString()} - ${message}`, safeData);
+    }
+  },
+  info: (message, data = {}) => {
+    if (shouldLog(LOG_LEVELS.INFO)) {
+      const safeData = sanitizeData(data);
+      console.log(`[SMM Phoenix INFO] ${new Date().toISOString()} - ${message}`, safeData);
+    }
+  },
+  debug: (message, data = {}) => {
+    if (shouldLog(LOG_LEVELS.DEBUG)) {
+      const safeData = sanitizeData(data);
+      console.log(`[SMM Phoenix DEBUG] ${new Date().toISOString()} - ${message}`, safeData);
+    }
+  }
+};
+
+/**
+ * Маскирование чувствительных данных
+ */
+function sanitizeData(data) {
+  if (!data || typeof data !== 'object') {
+    return data;
+  }
+
+  const sensitiveKeys = ['token', 'password', 'secret', 'accessToken', 'refreshToken', 'sessionSecret', 'access_token', 'code'];
+  const sanitized = { ...data };
+
+  for (const key of Object.keys(sanitized)) {
+    if (sensitiveKeys.some(sk => key.toLowerCase().includes(sk))) {
+      sanitized[key] = '***REDACTED***';
+    }
+  }
+
+  return sanitized;
+}
+
+// Создаем специальные логгеры для разных модулей
+export const createModuleLogger = (moduleName) => ({
+  error: (message, data) => logger.error(`[${moduleName}] ${message}`, data),
+  warn: (message, data) => logger.warn(`[${moduleName}] ${message}`, data),
+  info: (message, data) => logger.info(`[${moduleName}] ${message}`, data),
+  debug: (message, data) => logger.debug(`[${moduleName}] ${message}`, data)
+});
+
+export default logger;
+export { LOG_LEVELS, CURRENT_LOG_LEVEL };

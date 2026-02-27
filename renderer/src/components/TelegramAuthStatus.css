@@ -1,0 +1,265 @@
+/**
+ * Стили для компонента TelegramAuthStatus
+ */
+
+.telegram-auth-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.telegram-auth-status--loading {
+  justify-content: center;
+  padding: 24px;
+}
+
+.telegram-auth-status--unauthorized:hover,
+.telegram-auth-status--input:hover {
+  border-color: #0088cc;
+  box-shadow: 0 2px 8px rgba(0, 136, 204, 0.1);
+}
+
+.telegram-auth-status--authorized {
+  border-color: #28a745;
+  background: #f8fff9;
+}
+
+.telegram-auth-status--error {
+  border-color: #dc3545;
+  background: #fff5f5;
+}
+
+/* Иконка */
+.telegram-auth-status__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.telegram-auth-status__icon--telegram {
+  background: linear-gradient(135deg, #0088cc 0%, #0066aa 100%);
+  color: white;
+}
+
+.telegram-auth-status__icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* Спиннер загрузки */
+.telegram-auth-status__spinner {
+  width: 24px;
+  height: 24px;
+  border: 3px solid #e0e0e0;
+  border-top-color: #0088cc;
+  border-radius: 50%;
+  animation: telegram-auth-status__spin 0.8s linear infinite;
+}
+
+@keyframes telegram-auth-status__spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.telegram-auth-status__text {
+  color: #666;
+  font-size: 14px;
+}
+
+/* Контент */
+.telegram-auth-status__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.telegram-auth-status__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.telegram-auth-status__description {
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 8px;
+}
+
+.telegram-auth-status__user {
+  font-size: 14px;
+  color: #28a745;
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+
+.telegram-auth-status__note {
+  font-size: 12px;
+  color: #666;
+  font-style: italic;
+}
+
+.telegram-auth-status__error {
+  font-size: 13px;
+  color: #dc3545;
+  margin-top: 8px;
+}
+
+.telegram-auth-status__info {
+  margin-top: 8px;
+}
+
+.telegram-auth-status__info-text {
+  font-size: 12px;
+  color: #666;
+}
+
+/* Помощь */
+.telegram-auth-status__help {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.telegram-auth-status__help p {
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 6px;
+}
+
+.telegram-auth-status__help ol {
+  margin: 0;
+  padding-left: 20px;
+  color: #666;
+}
+
+.telegram-auth-status__help li {
+  margin-bottom: 4px;
+}
+
+/* Форма ввода */
+.telegram-auth-status__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.telegram-auth-status__input {
+  padding: 8px 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  font-size: 14px;
+  transition: border-color 0.2s ease;
+  font-family: monospace;
+}
+
+.telegram-auth-status__input:focus {
+  outline: none;
+  border-color: #0088cc;
+}
+
+.telegram-auth-status__input:disabled {
+  background: #f5f5f5;
+  cursor: not-allowed;
+}
+
+/* Кнопки */
+.telegram-auth-status__actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.telegram-auth-status__button {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.telegram-auth-status__button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.telegram-auth-status__button--primary {
+  background: linear-gradient(135deg, #0088cc 0%, #0066aa 100%);
+  color: white;
+}
+
+.telegram-auth-status__button--primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 136, 204, 0.4);
+}
+
+.telegram-auth-status__button--secondary {
+  background: #f5f5f5;
+  color: #333;
+}
+
+.telegram-auth-status__button--secondary:hover:not(:disabled) {
+  background: #e0e0e0;
+}
+
+.telegram-auth-status__button--refresh {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f5;
+  color: #333;
+  font-size: 18px;
+}
+
+.telegram-auth-status__button--refresh:hover:not(:disabled) {
+  background: #e0e0e0;
+  transform: rotate(180deg);
+}
+
+.telegram-auth-status__button--logout {
+  background: #dc3545;
+  color: white;
+}
+
+.telegram-auth-status__button--logout:hover:not(:disabled) {
+  background: #c82333;
+}
+
+/* Адаптивность */
+@media (max-width: 768px) {
+  .telegram-auth-status {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .telegram-auth-status__actions {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .telegram-auth-status__form {
+    width: 100%;
+  }
+
+  .telegram-auth-status__input {
+    width: 100%;
+  }
+}

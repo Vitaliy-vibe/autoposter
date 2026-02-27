@@ -3,6 +3,7 @@ import { render, screen, act } from '@testing-library/react';
 import Posts from './Posts';
 import { AppProvider } from '../context/AppContext';
 import { MediaStoreProvider } from '../context/MediaStoreContext';
+import { ToastProvider } from '../context/ToastContext';
 
 // Mock для localStorage
 const localStorageMock = {
@@ -55,7 +56,9 @@ describe('Posts Component', () => {
       render(
         <AppProvider>
           <MediaStoreProvider>
-            <Posts />
+            <ToastProvider>
+              <Posts />
+            </ToastProvider>
           </MediaStoreProvider>
         </AppProvider>
       );
@@ -69,7 +72,9 @@ describe('Posts Component', () => {
       render(
         <AppProvider>
           <MediaStoreProvider>
-            <Posts />
+            <ToastProvider>
+              <Posts />
+            </ToastProvider>
           </MediaStoreProvider>
         </AppProvider>
       );
@@ -82,7 +87,9 @@ describe('Posts Component', () => {
       render(
         <AppProvider>
           <MediaStoreProvider>
-            <Posts />
+            <ToastProvider>
+              <Posts />
+            </ToastProvider>
           </MediaStoreProvider>
         </AppProvider>
       );

@@ -1,196 +1,149 @@
+// Joi validation schemas
 const Joi = require('joi');
+const { ALL_TARGET_TYPES } = require('../shared/constants/target-types');
 
-/**
- * Схема валидации attachment
- * 
- * Attachment Contract:
- * - attachment ОБЯЗАН содержать path (реально существующий)
- * - Если path отсутствует → запретить планирование / публикацию с понятной ошибкой
- */
+// Schema для target (title опциональный)
+const targetSchema = Joi.object({
+  id: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
+  type: Joi.string().valid(...ALL_TARGET_TYPES).required(),
+  title: Joi.string().allow('').optional(), // ✅ ОПЦИОНАЛЬНЫЙ!
+  canPost: Joi.boolean().default(true),
+  platform: Joi.string().valid('vk', 'telegram', 'ok', 'max').required(),
+  provider: Joi.string().valid('vk', 'telegram', 'ok', 'max').optional(),
+  ownerId: Joi.alternatives().try(Joi.number(), Joi.string(), null).optional(),
+  targetId: Joi.alternatives().try(Joi.number(), Joi.string(), null).optional(),
+  chatId: Joi.alternatives().try(Joi.string(), Joi.number(), null).optional(),
+  externalId: Joi.alternatives().try(Joi.string(), Joi.number(), null).optional(),
+  // Дополнительные поля для совместимости
+  username: Joi.string().allow('').optional(),
+  description: Joi.string().allow('').optional(),
+  avatar: Joi.string().allow(null).optional(),
+  name: Joi.string().allow('').optional(),
+  active: Joi.boolean().optional()
+});
+
+// Schema для attachment
 const attachmentSchema = Joi.object({
   id: Joi.string().required(),
-  type: Joi.string().valid('image', 'video', 'document', 'audio').required(),
-  // ✅ Поддержка HTTP/HTTPS URLs И file:// paths И Unix paths
-  url: Joi.alternatives().try(
-    Joi.string().uri({ scheme: ['http', 'https', 'file'] }), // URLs с схемой
-    Joi.string().pattern(/^\//) // Unix file paths (начинаются с /)
-  ).allow(''),
-  // ✅ ОБЯЗАТЕЛЬНЫЙ path - должен быть непустой строкой
-  path: Joi.string().required().min(1).messages({
-    'string.empty': 'Attachment path не может быть пустым',
-    'any.required': 'Attachment path обязателен'
-  }),
+  type: Joi.string().valid('image', 'video', 'file').required(),
   name: Joi.string().allow('').optional(),
-  size: Joi.number().integer().min(0).allow(null),
+  path: Joi.string().optional(),
+  url: Joi.string().allow(null).optional(),
+  size: Joi.number().integer().min(0).optional(),
+  width: Joi.number().integer().min(0).allow(null).optional(),
+  height: Joi.number().integer().min(0).allow(null).optional(),
   mimeType: Joi.string().allow('').optional(),
-  // Опциональные поля для медиа
-  width: Joi.number().integer().min(1).allow(null),
-  height: Joi.number().integer().min(1).allow(null),
-  duration: Joi.number().integer().min(0).allow(null),
-  // Дополнительные поля для медиа
-  warnings: Joi.array().allow(null),
-  prepared: Joi.boolean().allow(null),
-  preparedAt: Joi.string().allow(null),
-  prepareStatus: Joi.string().allow(null)
-}).unknown(true); // Допускаем неизвестные поля для совместимости
+  warnings: Joi.array().items(Joi.string()).optional(),
+  prepared: Joi.boolean().optional(),
+  preparedAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string(), null).optional(),
+  prepareStatus: Joi.string().optional()
+});
 
-/**
- * Схема валидации target
- */
-const targetSchema = Joi.object({
-  type: Joi.string().valid(
-    'vk_group',
-    'vk_user',
-    'telegram_channel',
-    'telegram_chat',
-    'ok_group',
-    'ok_user',
-    'max_chat',
-    'max_group',
-    'max_bot'
-  ).required(),
-  
-  id: Joi.alternatives().try(
-    Joi.string(),
-    Joi.number()
-  ).required(),
-  
-  title: Joi.string().required(),
-  canPost: Joi.boolean().optional(),
-  username: Joi.string().optional(),
-  description: Joi.string().optional(),
-  avatar: Joi.string().allow('').optional(), // Допускаем пустые строки и не требуем URI
-  
-  // ✅ ВАЖНО для фильтрации targets по платформе
-  platform: Joi.string().valid('vk', 'telegram', 'ok', 'max').required(),
-  provider: Joi.string().optional(),
-  
-  // ✅ Специфичные поля для каждой платформы
-  ownerId: Joi.number().allow(null),
-  targetId: Joi.alternatives().try(Joi.string(), Joi.number()).allow(null),
-  chatId: Joi.string().allow(null),
-  externalId: Joi.string().allow(null)
-}).unknown(true); // Допускаем неизвестные поля для совместимости
-
-/**
- * Схема валидации поста
- */
+// ✅ МАКСИМАЛЬНО ПРОСТАЯ ВЕРСИЯ
 const postSchema = Joi.object({
   id: Joi.string().required(),
   title: Joi.string().allow('').max(200).optional(),
-  content: Joi.string().max(10000).required(),
-  status: Joi.string().valid('draft', 'scheduled', 'ready', 'published').required(),
-  scheduledAt: Joi.alternatives().try(
-    Joi.number(), // Unix timestamp в ms
-    Joi.string(), // ISO строка
-    Joi.date()
-  ).allow(null),
-  createdAt: Joi.alternatives().try(
-    Joi.string(), // ISO строка (наиболее вероятно при IPC)
-    Joi.date()
-  ).allow(null).optional(),
-  updatedAt: Joi.alternatives().try(
-    Joi.string(), // ISO строка (наиболее вероятно при IPC)
-    Joi.date()
-  ).allow(null).optional(),
+  content: Joi.string().allow('').max(10000).optional(),
+  status: Joi.string().valid('draft', 'scheduled', 'pending', 'ready', 'published', 'failed').default('draft'),
+  scheduledAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string(), null).optional(),
+  publishedAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string(), null).optional(),
   attachments: Joi.array().items(attachmentSchema).default([]),
-  targets: Joi.array().items(targetSchema).default([])
+  targets: Joi.array().items(targetSchema).default([]),
+  createdAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string()).optional(),
+  updatedAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string()).optional(),
+  error: Joi.string().allow(null).optional()
 });
 
-/**
- * Схема валидации массива постов для scheduler
- */
-const schedulerUpdateSchema = Joi.array().items(postSchema).min(0);
+// ✅ ВАЛИДАЦИЯ ВРУЧНУЮ В КОДЕ (а не через Joi)
+// Проверка content или attachments будет в сервисах публикации
 
 /**
- * Схема валидации параметров конвертации
+ * Функция валидации данных по схеме
+ * @param {Joi.Schema} schema - Joi схема
+ * @param {any} data - Данные для валидации
+ * @param {string} context - Контекст для логирования (опционально)
+ * @returns {{ success: boolean, value?: any, error?: any, details?: any }}
  */
-const converterPrepareSchema = Joi.object({
-  filePath: Joi.string().required(),
-  outputPath: Joi.string().allow(''),
-  options: Joi.object({
-    quality: Joi.number().integer().min(1).max(100).default(85),
-    format: Joi.string().valid('jpg', 'png', 'webp').default('jpg'),
-    width: Joi.number().integer().min(1).allow(null),
-    height: Joi.number().integer().min(1).allow(null)
-  }).default({})
-});
-
-/**
- * Схема валидации настроек
- */
-const settingSchema = Joi.object({
-  key: Joi.string().max(100).required(),
-  value: Joi.any().required()
-});
-
-/**
- * Схема валидации токена
- */
-const tokenSchema = Joi.object({
-  platform: Joi.string().max(50).required(),
-  accessToken: Joi.string().required(),
-  refreshToken: Joi.string().allow(''),
-  expiresAt: Joi.date().iso().allow(null),
-  userId: Joi.string().allow(null),
-  createdAt: Joi.date().iso().allow(null)
-});
-
-/**
- * Схема валидации обновления статуса поста
- */
-const postStatusUpdateSchema = Joi.object({
-  postId: Joi.string().required(),
-  status: Joi.string().valid('draft', 'scheduled', 'ready', 'published').required()
-});
-
-/**
- * Функция валидации с логированием ошибок
- * @param {Object} schema - Joi схема для валидации
- * @param {*} data - Данные для валидации
- * @param {string} context - Контекст (для логирования)
- * @param {Object} options - Опции валидации
- * @returns {Object} { success, error, details, value }
- */
-function validate(schema, data, context = '', options = {}) {
-  const validateOptions = {
-    abortEarly: false, // Возвращать все ошибки
-    stripUnknown: options.stripUnknown !== undefined ? options.stripUnknown : false, // По умолчанию НЕ удаляем поля
-    ...options
-  };
-
-  const { error, value } = schema.validate(data, validateOptions);
+function validate(schema, data, context = '') {
+  // ✅ stripUnknown: true - удаляем неизвестные поля для безопасности
+  const { error, value } = schema.validate(data, { abortEarly: false, stripUnknown: true });
 
   if (error) {
-    const details = error.details.map(detail => ({
-      field: detail.path.join('.'),
-      message: detail.message
+    const details = error.details.map(d => ({
+      field: d.path.join('.'),
+      message: d.message,
+      type: d.type
     }));
 
     return {
       success: false,
       error: error.message,
       details,
-      value: null
+      value: null  // ✅ Возвращаем null при ошибке
     };
   }
 
   return {
     success: true,
+    value,
     error: null,
-    details: null,
-    value
+    details: null
   };
 }
 
 module.exports = {
-  attachmentSchema,
-  targetSchema,
   postSchema,
-  schedulerUpdateSchema,
-  converterPrepareSchema,
-  settingSchema,
-  tokenSchema,
-  postStatusUpdateSchema,
+  targetSchema,
+  attachmentSchema,
+  // ✅ ИСПРАВЛЕНИЕ: принимаем как массив, так и объект с posts
+  schedulerUpdateSchema: Joi.alternatives().try(
+    Joi.array().items(Joi.object({
+      id: Joi.string().required(),
+      status: Joi.string().valid('draft', 'scheduled', 'pending', 'ready', 'published', 'failed').required(),
+      scheduledAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string(), null).optional(),
+      publishedAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string(), null).optional()
+    })),
+    Joi.object({
+      posts: Joi.array().items(Joi.object({
+        id: Joi.string().required(),
+        status: Joi.string().valid('draft', 'scheduled', 'pending', 'ready', 'published', 'failed').required(),
+        scheduledAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string(), null).optional(),
+        publishedAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string(), null).optional()
+      })).required()
+    })
+  ),
+  converterPrepareSchema: Joi.object({
+    filePath: Joi.string().required(),
+    outputPath: Joi.string().allow('').required(),
+    options: Joi.object({
+      quality: Joi.number().integer().min(1).max(100).default(85),
+      format: Joi.string().valid('jpg', 'jpeg', 'png', 'webp', 'gif').default('jpg'),
+      width: Joi.number().integer().min(1).default(800),
+      height: Joi.number().integer().min(1).default(600)
+    }).default()
+  }),
+  settingSchema: Joi.object({
+    key: Joi.string().max(100).required(),
+    value: Joi.alternatives().try(Joi.string(), Joi.number(), Joi.boolean(), Joi.object(), Joi.array()).required()
+  }),
+  tokenSchema: Joi.object({
+    platform: Joi.string().valid('vk', 'telegram', 'ok', 'max').required(),
+    accessToken: Joi.string().required(),
+    refreshToken: Joi.string().allow(null, '').optional(),
+    sessionSecret: Joi.string().allow(null, '').optional(),
+    expiresAt: Joi.alternatives().try(Joi.number(), Joi.string(), null).optional(),
+    userId: Joi.string().allow(null).optional(),
+    createdAt: Joi.alternatives().try(Joi.number(), Joi.string(), null).optional(),
+    firstName: Joi.string().allow(null, '').optional(),
+    lastName: Joi.string().allow(null, '').optional(),
+    provider: Joi.string().valid('vk', 'telegram', 'ok', 'max').optional()
+  }),
+  postStatusUpdateSchema: Joi.object({
+    id: Joi.string().optional(),
+    postId: Joi.string().optional(), // Алиас для id (для совместимости)
+    status: Joi.string().valid('draft', 'scheduled', 'pending', 'ready', 'published', 'failed').required(),
+    publishedAt: Joi.alternatives().try(Joi.date(), Joi.number(), Joi.string(), null).optional(),
+    error: Joi.string().allow(null).optional()
+  }).or('id', 'postId'), // Требуется хотя бы одно из полей
   validate
 };

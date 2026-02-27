@@ -173,21 +173,36 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
   
-  // Логирование (для отладки)
+  // Логирование (для отладки и ошибок)
   log: (level, message) => {
-    console.log(`[Renderer ${level.toUpperCase()}] ${message}`);
+    // Отправляем лог в main process для централизованного логирования
+    ipcRenderer.invoke('renderer:log', level, message);
+  },
+
+  // Ошибки (отправка в main process)
+  reportError: (error) => {
+    ipcRenderer.send('renderer:error', error);
   },
   
   // VK OAuth API
   vk: {
     /**
-     * Запуск авторизации VK
+     * Запуск авторизации VK через OAuth 2.0 Implicit Flow (для Electron Desktop)
      * Открывает модальное окно для OAuth авторизации
      * @returns {Promise<Object>} - Результат авторизации { success, userId }
      */
     authStart: () =>
       ipcRenderer.invoke('vk:auth:start'),
-    
+
+    /**
+     * Авторизация через токен VK Bridge (для VK Mini App)
+     * @param {string} accessToken - Токен доступа от VK Bridge
+     * @param {number} userId - ID пользователя от VK Bridge
+     * @returns {Promise<Object>} - Результат авторизации { success, userId, firstName, lastName }
+     */
+    authWithToken: (accessToken, userId) =>
+      ipcRenderer.invoke('vk:auth:withToken', accessToken, userId),
+
     /**
      * Получение статуса авторизации VK
      * Проверяет наличие и валидность токена
@@ -195,14 +210,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
      */
     getStatus: () =>
       ipcRenderer.invoke('vk:auth:status'),
-    
+
     /**
      * Выход из VK (удаление токена)
      * @returns {Promise<Object>} - Результат выхода { success }
      */
     logout: () =>
       ipcRenderer.invoke('vk:auth:logout'),
-    
+
     /**
      * Получение групп пользователя VK
      * Возвращает группы, где пользователь является админом, редактором или модератором
@@ -210,7 +225,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
      */
     getGroups: () =>
       ipcRenderer.invoke('vk:groups:get'),
-    
+
     /**
      * Публикация поста в VK
      * Публикует пост во все указанные targets (личная страница и/или группы)
@@ -347,23 +362,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
      * @returns {Promise<Object>} - Результат авторизации { success, userId, firstName, lastName }
      */
     authStart: () =>
-      ipcRenderer.invoke('ok-widget:auth:start'),
-    
+      ipcRenderer.invoke('ok-widget-auth-start'),
+
     /**
      * Получение статуса авторизации OK через VK ID Widget
      * Проверяет наличие и валидность токена
      * @returns {Promise<Object>} - Статус авторизации { authorized, userId, firstName, lastName, error }
      */
     getStatus: () =>
-      ipcRenderer.invoke('ok-widget:status:get'),
-    
+      ipcRenderer.invoke('ok-widget-auth-status'),
+
     /**
      * Выход из OK через VK ID Widget (удаление токена)
      * @returns {Promise<Object>} - Результат выхода { success }
      */
     logout: () =>
-      ipcRenderer.invoke('ok-widget:logout'),
-    
+      ipcRenderer.invoke('ok-widget-auth-logout'),
+
     /**
      * Подписка на событие успешной авторизации OK через VK ID Widget
      * @param {Function} callback - Функция обратного вызова
@@ -374,7 +389,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('ok-auth-success', listener);
       return () => ipcRenderer.removeListener('ok-auth-success', listener);
     },
-    
+
     /**
      * Подписка на событие ошибки авторизации OK через VK ID Widget
      * @param {Function} callback - Функция обратного вызова
@@ -430,15 +445,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
      */
     publish: (postId, postData) =>
       ipcRenderer.invoke('max:publish', postId, postData),
-    
-    /**
-     * Получение списка чатов
-     * Возвращает все чаты, доступные боту
-     * @returns {Promise<Object>} - Результат с чатами { success, chats, error }
-     */
-    getChats: () =>
-      ipcRenderer.invoke('max:getChats'),
-    
+
     /**
      * Получение информации о чате
      * Возвращает детальную информацию о конкретном чате
@@ -509,7 +516,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
   
-  // Media Inspector API
+  // Media Inspector API + Media Picker API (объединено)
   media: {
     /**
      * Инспекция медиафайла (автоматическое определение типа)
@@ -518,7 +525,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
      */
     inspect: (filePath) =>
       ipcRenderer.invoke('media:inspect', filePath),
-    
+
     /**
      * Инспекция нескольких медиафайлов
      * @param {string[]} filePaths - Массив путей к файлам
@@ -526,7 +533,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
      */
     inspectMultiple: (filePaths) =>
       ipcRenderer.invoke('media:inspect-multiple', filePaths),
-    
+
     /**
      * Инспекция изображения
      * @param {string} filePath - Путь к файлу
@@ -534,25 +541,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
      */
     inspectImage: (filePath) =>
       ipcRenderer.invoke('media:inspect-image', filePath),
-    
+
     /**
      * Инспекция видео
      * @param {string} filePath - Путь к файлу
      * @returns {Promise<Object>} - Результат с метаданными { success, meta }
      */
     inspectVideo: (filePath) =>
-      ipcRenderer.invoke('media:inspect-video', filePath)
-  },
-  
-  // Media API для выбора медиафайлов
-  media: {
+      ipcRenderer.invoke('media:inspect-video', filePath),
+
     /**
      * Выбор медиафайла (изображение или видео)
      * @returns {Promise<string|null>} - Путь к выбранному файлу или null
      */
     pick: () =>
       ipcRenderer.invoke('media:pick'),
-    
+
     /**
      * Выбор нескольких медиафайлов (изображения и видео)
      * @returns {Promise<Object>} - Результат выбора { canceled, filePaths }

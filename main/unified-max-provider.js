@@ -16,7 +16,7 @@
 
 const maxAuthService = require('./max-auth-service');
 const databaseService = require('./database-service');
-const mediaProcessorService = require('./media-processor-service');
+const { instance: mediaProcessorService } = require('./media-processor-service');
 
 /**
  * Безопасный логгер для маскирования чувствительных данных
@@ -224,7 +224,7 @@ class UnifiedMaxProvider {
       const response = await fetch(url.toString(), {
         method: 'GET',
         headers: {
-          'Authorization': this.token,
+          'Authorization': this.token, // ✅ БЕЗ "Bearer"
           'Content-Type': 'application/json'
         }
       });
@@ -393,6 +393,7 @@ class UnifiedMaxProvider {
 
       const updatedPost = {
         ...post,
+        title: post.title || '', // ✅ ИСПРАВЛЕНИЕ: title обязателен для БД
         status: 'published',
         publishedAt: new Date().toISOString()
       };
@@ -482,6 +483,7 @@ class UnifiedMaxProvider {
 
   /**
    * Подготовка изображения для отправки
+   * Загружает файл через MAX Upload API и возвращает file_id
    * @param {Object} attachment - Attachment с изображением
    * @returns {Promise<Object|null>} Объект attachment или null
    */
@@ -494,23 +496,17 @@ class UnifiedMaxProvider {
         return null;
       }
 
-      const imageBuffer = fs.readFileSync(attachment.path);
-      const base64Image = imageBuffer.toString('base64');
+      // ✅ ЗАГРУЖАЕМ ФАЙЛ ЧЕРЕЗ MAX UPLOAD API
+      const uploaded = await this.uploadFileToMax(attachment);
+      
+      if (uploaded) {
+        return {
+          type: 'image',
+          payload: uploaded // { file_id: "..." } или { url: "..." }
+        };
+      }
 
-      const ext = attachment.path.split('.').pop().toLowerCase();
-      const mimeTypes = {
-        'jpg': 'image/jpeg',
-        'jpeg': 'image/jpeg',
-        'png': 'image/png',
-        'gif': 'image/gif',
-        'webp': 'image/webp'
-      };
-      const mimeType = mimeTypes[ext] || 'image/jpeg';
-
-      return {
-        type: 'image',
-        content: `data:${mimeType};base64,${base64Image}`
-      };
+      return null;
     } catch (error) {
       log.error('Error preparing image attachment', { error: error.message });
       return null;
@@ -518,7 +514,64 @@ class UnifiedMaxProvider {
   }
 
   /**
+   * Загрузка файла в MAX API через POST /uploads
+   * @param {Object} attachment - Attachment для загрузки
+   * @returns {Promise<Object|null>} { file_id: "..." } или { url: "..." }
+   */
+  async uploadFileToMax(attachment) {
+    try {
+      const fs = require('fs');
+      const FormData = require('form-data');
+
+      if (!attachment.path || !fs.existsSync(attachment.path)) {
+        log.error('File not found for upload', { path: attachment.path });
+        return null;
+      }
+
+      const form = new FormData();
+      form.append('file', fs.createReadStream(attachment.path), attachment.name || 'file');
+
+      const url = `${this.apiBaseUrl}/uploads`;
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: this.token // ✅ БЕЗ "Bearer"
+          // Content-Type установится автоматически form-data
+        },
+        body: form
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        log.error('MAX upload error', { 
+          status: response.status, 
+          error: data 
+        });
+        return null;
+      }
+
+      // ✅ MAX возвращает file_id или url
+      if (data.file_id) {
+        return { file_id: data.file_id };
+      }
+      
+      if (data.url) {
+        return { url: data.url };
+      }
+
+      log.error('MAX upload failed: no file_id or url in response', { data });
+      return null;
+    } catch (error) {
+      log.error('Error uploading file to MAX', { error: error.message });
+      return null;
+    }
+  }
+
+  /**
    * Подготовка видео для отправки
+   * Загружает файл через MAX Upload API и возвращает file_id
    * @param {Object} attachment - Attachment с видео
    * @returns {Promise<Object|null>} Объект attachment или null
    */
@@ -531,6 +584,7 @@ class UnifiedMaxProvider {
         return null;
       }
 
+      // Проверка размера (макс. 50MB)
       const stats = fs.statSync(attachment.path);
       const maxSize = 50 * 1024 * 1024; // 50 MB
 
@@ -539,21 +593,17 @@ class UnifiedMaxProvider {
         return null;
       }
 
-      const videoBuffer = fs.readFileSync(attachment.path);
-      const base64Video = videoBuffer.toString('base64');
+      // ✅ ЗАГРУЖАЕМ ФАЙЛ ЧЕРЕЗ MAX UPLOAD API
+      const uploaded = await this.uploadFileToMax(attachment);
+      
+      if (uploaded) {
+        return {
+          type: 'video',
+          payload: uploaded // { file_id: "..." } или { url: "..." }
+        };
+      }
 
-      const ext = attachment.path.split('.').pop().toLowerCase();
-      const mimeTypes = {
-        'mp4': 'video/mp4',
-        'mov': 'video/quicktime',
-        'webm': 'video/webm'
-      };
-      const mimeType = mimeTypes[ext] || 'video/mp4';
-
-      return {
-        type: 'video',
-        content: `data:${mimeType};base64,${base64Video}`
-      };
+      return null;
     } catch (error) {
       log.error('Error preparing video attachment', { error: error.message });
       return null;
@@ -568,17 +618,27 @@ class UnifiedMaxProvider {
    */
   async sendMessage(chatId, payload) {
     try {
-      const url = `${this.apiBaseUrl}/messages/send`;
+      // ✅ ПРАВИЛЬНЫЙ URL: POST /messages?chat_id={chat_id}
+      // Согласно документации MAX API: https://dev.max.ru/docs-api/methods/POST/messages
+      const url = `${this.apiBaseUrl}/messages?chat_id=${encodeURIComponent(String(chatId))}`;
 
+      // ✅ Формируем правильный payload
       const requestBody = {
-        chat_id: chatId,
-        ...payload
+        text: payload.text || ''
       };
+
+      // ✅ Добавляем attachments в правильном формате
+      if (payload.attachments && payload.attachments.length > 0) {
+        requestBody.attachments = payload.attachments.map(att => ({
+          type: att.type,
+          payload: att.payload // { file_id: "..." } или { url: "..." }
+        }));
+      }
 
       const response = await fetch(url, {
         method: 'POST',
         headers: {
-          'Authorization': this.token,
+          'Authorization': this.token, // ✅ БЕЗ "Bearer" - MAX API требует токен без префикса
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(requestBody)

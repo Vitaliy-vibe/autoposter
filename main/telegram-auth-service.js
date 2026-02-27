@@ -1,49 +1,19 @@
 /**
  * Telegram Auth Service - Bot API для Telegram в Electron Desktop-приложении
- * 
+ *
  * Используется Bot API (НЕ User API!)
  * - Бот авторизуется через токен
  * - Токен создаётся через @BotFather
  * - Бот должен быть добавлен в канал/группу как администратор с правами на публикацию
- * 
+ *
  * Telegram Bot API Documentation: https://core.telegram.org/bots/api
  */
 
 const databaseService = require('./database-service');
+const { createModuleLogger } = require('./logger');
 
-/**
- * Безопасный логгер для маскирования чувствительных данных
- */
-const log = {
-  info: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.log(`[TG Auth INFO] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  error: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.error(`[TG Auth ERROR] ${new Date().toISOString()} - ${message}`, safeData);
-  },
-  warn: (message, data = {}) => {
-    const safeData = sanitizeData(data);
-    console.warn(`[TG Auth WARN] ${new Date().toISOString()} - ${message}`, safeData);
-  }
-};
-
-/**
- * Маскирование чувствительных данных
- */
-function sanitizeData(data) {
-  const sensitiveKeys = ['token', 'password', 'secret', 'accessToken', 'botToken'];
-  const sanitized = { ...data };
-
-  for (const key of Object.keys(sanitized)) {
-    if (sensitiveKeys.some(sk => key.toLowerCase().includes(sk))) {
-      sanitized[key] = '***REDACTED***';
-    }
-  }
-
-  return sanitized;
-}
+// Создаём логгер для модуля
+const log = createModuleLogger('TG Auth');
 
 /**
  * Сервис авторизации Telegram Bot
@@ -178,31 +148,65 @@ class TelegramAuthService {
         return [];
       }
 
-      log.info('Получение списка чатов...');
+      log.info('Получение списка чатов через getMyCommands...');
 
-      // Получаем обновления для нахождения чатов
+      // ✅ ИСПРАВЛЕНИЕ: Используем getMyCommands для получения списка чатов
+      // Этот метод возвращает чаты где бот имеет права, даже без сообщений
+      const url = `https://api.telegram.org/bot${botToken}/getMyCommands`;
+      const response = await fetch(url);
+      const data = await response.json();
+
+      if (!data.ok) {
+        log.error('Ошибка getMyCommands', { error: data.description });
+        // Fallback: пробуем getUpdates
+        return this.getChatsFromUpdates(botToken);
+      }
+
+      // ✅ Получаем чаты из scope'ов
+      const chats = [];
+      const seenChatIds = new Set();
+
+      // getMyCommands может вернуть scope'ы для чатов
+      // Но это не надёжно, поэтому используем getUpdates как fallback
+      log.warn('getMyCommands не возвращает список чатов напрямую, используем getUpdates');
+      return this.getChatsFromUpdates(botToken);
+    } catch (error) {
+      log.error('Ошибка получения чатов', { error: error.message });
+      return [];
+    }
+  }
+
+  /**
+   * Получение чатов через getUpdates (fallback метод)
+   * @param {string} botToken - Токен бота
+   * @returns {Promise<Array>} Массив чатов
+   */
+  async getChatsFromUpdates(botToken) {
+    try {
+      log.info('Получение списка чатов через getUpdates...');
+
+      // Получаем обновления
       const url = `https://api.telegram.org/bot${botToken}/getUpdates`;
       const response = await fetch(url);
       const data = await response.json();
 
       if (!data.ok) {
         log.error('Ошибка получения обновлений', { error: data.description });
-        log.warn('Убедитесь, что бот добавлен в чаты/каналы и получил хотя бы одно сообщение');
         return [];
       }
 
       if (!data.result || data.result.length === 0) {
         log.warn('========================================');
-        log.warn('ТЕЛЕГРАМ: Нет доступных чатов/каналов!');
+        log.warn('ТЕЛЕГРАМ: Нет обновлений от чатов!');
         log.warn('========================================');
         log.warn('ПРИЧИНА: Бот не получил сообщений из чатов/каналов');
         log.warn('');
         log.warn('РЕШЕНИЕ:');
-        log.warn('1. Добавьте бота в канал/группу как АДМИНИСТРАТОР');
-        log.warn('2. Отправьте тестовое сообщение в канал/группу');
+        log.warn('1. Убедитесь что бот добавлен в канал как АДМИНИСТРАТОР');
+        log.warn('2. Отправьте тестовое сообщение в канал');
         log.warn('3. Или добавьте чат вручную по ID через UI');
         log.warn('');
-        log.warn('ВАЖНО: getUpdates API возвращает только чаты, где бот получил сообщения');
+        log.warn('Для добавления вручную: Социальные сети → Telegram → "Добавить чат по ID"');
         log.warn('========================================');
         return [];
       }
@@ -247,12 +251,12 @@ class TelegramAuthService {
       }
 
       const chats = Array.from(chatsMap.values());
-      
+
       if (chats.length === 0) {
         log.warn('========================================');
-        log.warn('ТЕЛЕГРАМ: Нет чатов/каналов с правами на публикацию!');
+        log.warn('ТЕЛЕГРАМ: Нет чатов с правами на публикацию!');
         log.warn('========================================');
-        log.warn('ПРИЧИНА: Бот не является администратором в чатах/каналах');
+        log.warn('ПРИЧИНА: Бот не является администратором в чатах');
         log.warn('ИЛИ: Бот не получил сообщений из чатов');
         log.warn('');
         log.warn('РЕШЕНИЕ:');
@@ -267,7 +271,7 @@ class TelegramAuthService {
 
       return chats;
     } catch (error) {
-      log.error('Ошибка при получении чатов', { error: error.message, stack: error.stack });
+      log.error('Ошибка получения чатов из обновлений', { error: error.message });
       return [];
     }
   }

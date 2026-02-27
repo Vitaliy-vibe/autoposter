@@ -104,15 +104,15 @@ class VKSchedulerService {
     log.info('tick');
 
     try {
-      // Получаем все посты со статусом 'ready'
-      const readyPosts = await databaseService.getReadyPosts();
+      // Получаем только посты для VK со статусом 'ready'
+      const readyPosts = await databaseService.getReadyPostsForPlatform('vk');
 
       if (readyPosts.length === 0) {
-        log.info('ready posts: 0');
+        log.info('vk ready posts: 0');
         return;
       }
 
-      log.info(`ready posts: ${readyPosts.length}`, {
+      log.info(`vk ready posts: ${readyPosts.length}`, {
         postIds: readyPosts.map(p => ({ id: p.id, contentLength: p.content?.length || 0, targetsCount: p.targets?.length || 0 }))
       });
 

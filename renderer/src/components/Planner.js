@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
+import { useToast } from '../context/ToastContext';
 import './Planner.css';
 
 /**
@@ -122,6 +123,7 @@ const PostStatus = ({ status }) => {
  * Компонент карточки запланированного поста
  */
 const ScheduledPostCard = ({ post, onUpdateStatus, onEdit, onDelete }) => {
+  const toast = useToast();
   const { attachments = [] } = post;
   
   // Проверяем, можно ли удалить пост
@@ -132,7 +134,7 @@ const ScheduledPostCard = ({ post, onUpdateStatus, onEdit, onDelete }) => {
   const handleDelete = () => {
     if (!canDelete) {
       console.warn(`[Planner] Нельзя удалить пост со статусом ${post.status}`);
-      alert(`Нельзя удалить пост со статусом "${post.status}". Можно удалять только запланированные, ожидающие или готовые посты.`);
+      toast.warning(`Нельзя удалить пост со статусом "${post.status}". Можно удалять только запланированные, ожидающие или готовые посты.`);
       return;
     }
     
@@ -219,6 +221,7 @@ const ScheduledPostCard = ({ post, onUpdateStatus, onEdit, onDelete }) => {
  */
 function Planner() {
   const { posts, updatePostStatus, openPost, createEmptyPost, deleteScheduledPost } = useApp();
+  const toast = useToast();
   
   // Фильтруем только запланированные посты
   const scheduledPosts = posts.filter(post =>
@@ -230,10 +233,10 @@ function Planner() {
     try {
       const result = await deleteScheduledPost(postId);
       if (!result.success) {
-        alert(`Ошибка удаления: ${result.error}`);
+        toast.error(`Ошибка удаления: ${result.error}`);
       }
     } catch (error) {
-      alert(`Ошибка удаления: ${error.message}`);
+      toast.error(`Ошибка удаления: ${error.message}`);
     }
   };
 

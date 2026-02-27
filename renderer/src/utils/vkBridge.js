@@ -122,7 +122,7 @@ export function subscribeToVkEvent(event, handler) {
  */
 export async function showVkNotification(title, text) {
   if (!isVkBridgeAvailable()) {
-    alert(`${title}\n${text}`);
+    log.warn(`showVkNotification: VK Bridge недоступен. ${title}: ${text}`);
     return;
   }
 
@@ -133,7 +133,6 @@ export async function showVkNotification(title, text) {
     });
   } catch (error) {
     log.error(`Ошибка показа уведомления: ${error.message}`);
-    alert(`${title}\n${text}`);
   }
 }
 
@@ -156,25 +155,66 @@ export async function closeVkApp() {
 }
 
 /**
- * Получает токен доступа пользователя (если авторизован)
- * @param {Array<string>} scope - Запрашиваемые права доступа
- * @returns {Promise<Object|null>}
+ * Получает токен доступа пользователя через VK Bridge (для VK Mini App)
+ * @param {string} scope - Запрашиваемые права доступа (по умолчанию: email,offline)
+ * @returns {Promise<Object|null>} Результат: { accessToken, userId } или null
  */
-export async function getVkAccessToken(scope = ['friends', 'photos', 'video', 'pages', 'status', 'notes', 'wall', 'docs', 'groups', 'messages', 'notifications']) {
+export async function getVkAccessToken(scope = 'email,offline') {
   if (!isVkBridgeAvailable()) {
     log.warn('VK Bridge недоступен, получение токена невозможно');
     return null;
   }
 
   try {
+    // Получаем app_id из launch параметров или URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const appId = urlParams.get('vk_app_id') || '51782985'; // Default app ID
+    
     const result = await bridge.send('VKWebAppGetAuthToken', {
-      app_id: parseInt(new URLSearchParams(window.location.search).get('vk_app_id') || '0'),
-      scope: scope.join(',')
+      app_id: parseInt(appId),
+      scope
     });
+    
     log.info(`Токен доступа получен: ${result.access_token ? 'успешно' : 'ошибка'}`);
-    return result;
+    
+    // Получаем информацию о пользователе для userId
+    try {
+      const userInfo = await bridge.send('VKWebAppGetUserInfo');
+      return {
+        accessToken: result.access_token,
+        userId: userInfo.id || result.viewer_id,
+        firstName: userInfo.first_name,
+        lastName: userInfo.last_name,
+        photo: userInfo.photo_200
+      };
+    } catch (error) {
+      log.warn(`Не удалось получить информацию о пользователе: ${error.message}`);
+      return {
+        accessToken: result.access_token,
+        userId: result.viewer_id || null
+      };
+    }
   } catch (error) {
     log.error(`Ошибка получения токена: ${error.message}`);
+    throw error;
+  }
+}
+
+/**
+ * Получает информацию о пользователе VK через VK Bridge
+ * @returns {Promise<Object|null>}
+ */
+export async function getVkUserInfo() {
+  if (!isVkBridgeAvailable()) {
+    return null;
+  }
+
+  try {
+    const result = await bridge.send('VKWebAppGetUserInfo');
+    log.info(`Информация о пользователе VK: ${JSON.stringify(result)}`);
+    return result;
+  } catch (error) {
+    log.error(`Ошибка получения информации о пользователе: ${error.message}`);
     return null;
   }
 }
@@ -198,20 +238,20 @@ export async function isVkUserAuthorized() {
 }
 
 /**
- * Получает информацию о пользователе VK
- * @returns {Promise<Object|null>}
+ * Выход из VK (отзыв токена)
+ * @returns {Promise<void>}
  */
-export async function getVkUserInfo() {
+export async function logoutVk() {
   if (!isVkBridgeAvailable()) {
-    return null;
+    log.warn('VK Bridge недоступен, выход невозможен');
+    return;
   }
 
   try {
-    const result = await bridge.send('VKWebAppGetUserInfo');
-    log.info(`Информация о пользователе VK: ${JSON.stringify(result)}`);
-    return result;
+    // VK Bridge не имеет метода для отзыва токена
+    // Просто очищаем локальное состояние
+    log.info('Выход из VK выполнен (локально)');
   } catch (error) {
-    log.error(`Ошибка получения информации о пользователе: ${error.message}`);
-    return null;
+    log.error(`Ошибка выхода: ${error.message}`);
   }
 }

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useMediaStore } from '../../context/MediaStoreContext';
+import { useToast } from '../../context/ToastContext';
+import { ALL_TARGET_TYPES } from '../../utils/target-types';
 import PostAttachments from './PostAttachments';
 import PostScheduler from './PostScheduler';
 import './posts.css';
@@ -225,6 +227,7 @@ function PlatformTargets({
 function PostForm() {
   const { currentPost, savedPostId, updateCurrentPost, createPost, setCurrentScreen, vkPublish, vkTargets, telegramPublish, telegramTargets, okPublish, okTargets, maxPublish, maxTargets, telegramAccount, okAccount, maxAccount, vkAccount, isPublishing, setIsPublishing, resetCurrentPost, syncPostsWithScheduler } = useApp();
   const { addMultipleMedia } = useMediaStore();
+  const toast = useToast();
   const [content, setContent] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [selectedTargets, setSelectedTargets] = useState([]); // Массив ID выбранных targets (строки)
@@ -421,7 +424,7 @@ function PostForm() {
     try {
       const result = await window.electronAPI.media.pickMultiple();
 
-      if (result.canceled || result.filePaths.length === 0) {
+      if (!result || result.canceled || !result.filePaths || result.filePaths.length === 0) {
         return;
       }
 
@@ -433,22 +436,30 @@ function PostForm() {
         return;
       }
 
-      // Создаем attachments из медиафайлов с явной валидацией path
+      // Создаем attachments из медиафайлов с явной валидацией
       const newAttachments = [];
       const invalidAttachments = [];
+      const ALLOWED_MEDIA_TYPES = ['image', 'video', 'file'];
 
       for (const media of newMediaItems) {
-        // ЯВНАЯ ВАЛИДАЦИЯ: path должен существовать
-        if (!media.path) {
-          console.error('[PostForm] ОШИБКА: MediaItem не содержит path', { mediaId: media.id });
-          invalidAttachments.push({ mediaId: media.id, reason: 'path is missing' });
+        // Валидация: id
+        if (!media.id || typeof media.id !== 'string') {
+          console.error('[PostForm] ОШИБКА: MediaItem не содержит id', media);
+          invalidAttachments.push({ mediaId: media.id, reason: 'id is missing or invalid' });
           continue;
         }
 
-        // Проверяем, что path не пустой
-        if (typeof media.path !== 'string' || media.path.trim() === '') {
-          console.error('[PostForm] ОШИБКА: MediaItem path пустой или не строка', { mediaId: media.id, path: media.path });
-          invalidAttachments.push({ mediaId: media.id, reason: 'path is empty' });
+        // Валидация: path
+        if (!media.path || typeof media.path !== 'string' || media.path.trim() === '') {
+          console.error('[PostForm] ОШИБКА: MediaItem не содержит корректный path', { mediaId: media.id, path: media.path });
+          invalidAttachments.push({ mediaId: media.id, reason: 'path is missing or empty' });
+          continue;
+        }
+
+        // Валидация: type
+        if (!media.type || !ALLOWED_MEDIA_TYPES.includes(media.type)) {
+          console.error('[PostForm] ОШИБКА: MediaItem имеет недопустимый тип', { mediaId: media.id, type: media.type });
+          invalidAttachments.push({ mediaId: media.id, reason: `invalid type: ${media.type}` });
           continue;
         }
 
@@ -475,14 +486,14 @@ function PostForm() {
       // Если есть невалидные attachments, показываем ошибку
       if (invalidAttachments.length > 0) {
         console.error('[PostForm] ОШИБКА: Некоторые файлы не прошли валидацию:', invalidAttachments);
-        alert(`Ошибка: ${invalidAttachments.length} файл(ов) не прошли валидацию. Убедитесь, что файлы сохранены на диск.`);
+        toast.error(`Ошибка: ${invalidAttachments.length} файл(ов) не прошли валидацию. Убедитесь, что файлы сохранены на диск.`);
         return;
       }
 
       // Если нет валидных attachments, не продолжаем
       if (newAttachments.length === 0) {
         console.error('[PostForm] ОШИБКА: Нет валидных attachments для добавления');
-        alert('Ошибка: Не удалось создать валидные вложения. Попробуйте выбрать другие файлы.');
+        toast.error('Ошибка: Не удалось создать валидные вложения. Попробуйте выбрать другие файлы.');
         return;
       }
 
@@ -594,13 +605,38 @@ function PostForm() {
   const handlePublish = async () => {
     // Проверяем наличие выбранных targets
     if (selectedTargets.length === 0) {
-      alert('Выберите хотя бы один target для публикации');
+      toast.warning('Выберите хотя бы один target для публикации');
       return;
     }
 
     // Проверяем, что пост сохранён в scheduler
     if (!savedPostId) {
-      alert('Пост должен быть сохранён перед публикацией. Пожалуйста, введите текст или добавьте вложения.');
+      toast.warning('Пост должен быть сохранён перед публикацией. Пожалуйста, введите текст или добавьте вложения.');
+      return;
+    }
+
+    // Валидация: у поста должен быть текст или вложения
+    const hasContent = content && content.trim().length > 0;
+    const hasAttachments = currentPost?.attachments && currentPost.attachments.length > 0;
+    if (!hasContent && !hasAttachments) {
+      toast.warning('Добавьте текст или вложения перед публикацией.');
+      return;
+    }
+
+    // Валидация: все selectedTargets должны существовать и иметь корректный тип
+    const allAvailableTargets = [
+      ...vkTargets.map(t => ({ ...t, platform: 'vk' })),
+      ...telegramTargets.map(t => ({ ...t, platform: 'telegram' })),
+      ...okTargets.map(t => ({ ...t, platform: 'ok' })),
+      ...maxTargets.map(t => ({ ...t, platform: 'max' }))
+    ];
+    const invalidTargets = selectedTargets.filter(id => {
+      const t = allAvailableTargets.find(x => x.id === id);
+      return !t || !ALL_TARGET_TYPES.includes(t.type);
+    });
+    if (invalidTargets.length > 0) {
+      toast.error(`Обнаружены некорректные цели публикации (${invalidTargets.length}). Обновите список платформ и попробуйте снова.`);
+      console.error('[PostForm] Некорректные targets:', invalidTargets);
       return;
     }
 
@@ -620,69 +656,63 @@ function PostForm() {
         ...maxTargets.map(t => ({ ...t, platform: 'max' }))
       ];
       
-      // Находим полные объекты целей по ID (selectedTargets теперь содержит только ID)
+      console.log('[PostForm] allTargets собраны:', {
+        total: allTargets.length,
+        vk: vkTargets.length,
+        telegram: telegramTargets.length,
+        ok: okTargets.length,
+        max: maxTargets.length
+      });
+      
+      allTargets.forEach((t, idx) => {
+        console.log(`[PostForm] allTargets[${idx}]: id="${t.id}" platform="${t.platform}" type="${t.type}"`);
+      });
+      
+      // Находим полные объекты целей по ID
+      const missingTargetIds = [];
       selectedTargets.forEach(targetId => {
         const target = allTargets.find(t => t.id === targetId);
         if (target) {
-          // Преобразуем target к формату, соответствующему схеме валидации
-          // Нормализуем тип цели к одному из допустимых значений
-          let normalizedType = target.type;
-          
-          // Конвертируем типы в соответствии с валидационной схемой
-          if (target.platform === 'vk') {
-            if (target.type === 'vk_group') {
-              normalizedType = 'vk_group';
-            } else if (target.type === 'vk_user') {
-              normalizedType = 'vk_user';
-            }
-          } else if (target.platform === 'telegram') {
-            if (target.type === 'tg_channel') {
-              normalizedType = 'telegram_channel';
-            } else if (target.type === 'tg_group') {
-              normalizedType = 'telegram_chat';
-            }
-          } else if (target.platform === 'ok') {
-            if (target.type === 'ok_group') {
-              normalizedType = 'ok_group';
-            } else if (target.type === 'ok_user') {
-              normalizedType = 'ok_user';
-            }
-          } else if (target.platform === 'max') {
-            if (target.type === 'max_group') {
-              normalizedType = 'max_group';
-            } else if (target.type === 'max_chat') {
-              normalizedType = 'max_chat';
-            } else if (target.type === 'max_bot') {
-              normalizedType = 'max_chat'; // используем наиболее близкий тип
-            }
-          }
-          
           const normalizedTarget = {
             id: target.id,
-            type: normalizedType,
+            type: target.type,
             title: target.name || target.title || '',
             canPost: target.active !== undefined ? target.active : true,
-            // provider required by main process services (telegram/vk/max/ok)
             provider: target.provider || target.platform || '',
             platform: target.platform
           };
 
           // Добавляем специфичные для платформы ID-поля
           if (target.platform === 'telegram') {
-            // Telegram: targetId должен быть Number
             normalizedTarget.targetId = target.targetId !== undefined ? Number(target.targetId) : null;
           } else if (target.platform === 'vk') {
-            // VK: ownerId должен быть отрицательным Number
             normalizedTarget.ownerId = target.ownerId !== undefined ? Number(target.ownerId) : null;
           } else if (target.platform === 'max') {
-            // MAX: chatId должен быть String
-            normalizedTarget.chatId = target.chatId !== undefined ? String(target.chatId) : null;
+            const chatIdValue = target.chatId ?? target.externalId ?? target.targetId ?? null;
+            normalizedTarget.chatId = chatIdValue !== null ? String(chatIdValue) : null;
+            normalizedTarget.externalId = target.externalId != null ? String(target.externalId) : null;
           } else if (target.platform === 'ok') {
-            // OK: targetId должен быть String
             normalizedTarget.targetId = target.targetId !== undefined ? String(target.targetId) : null;
           }
           fullTargets.push(normalizedTarget);
+        } else {
+          console.warn(`[PostForm] Target с ID "${targetId}" не найден в allTargets`);
+          missingTargetIds.push(targetId);
         }
+      });
+
+      // Если есть отсутствующие targets, логируем предупреждение
+      if (missingTargetIds.length > 0) {
+        console.warn(`[PostForm] Не найдены ${missingTargetIds.length} targets:`, missingTargetIds);
+      }
+
+      console.log('[PostForm] fullTargets созданы:', {
+        total: fullTargets.length,
+        selected: selectedTargets.length
+      });
+      
+      fullTargets.forEach((t, idx) => {
+        console.log(`[PostForm] fullTargets[${idx}]: id="${t.id}" platform="${t.platform}" type="${t.type}"`);
       });
 
       const postData = {
@@ -705,57 +735,83 @@ function PostForm() {
         targets: postData.targets.map(t => ({ id: t.id, type: t.type, platform: t.platform }))
       });
 
-      // Обновляем существующий пост (savedPostId гарантированно существует)
-      updateCurrentPost(postData, savedPostId);
-      const postForPublish = { ...currentPost, ...postData };
-      console.log('[PostForm] Пост обновлён перед публикацией:', savedPostId);
-      console.log('[PostForm] postForPublish targets ВСЕ поля:', postForPublish.targets);
-      console.log('[PostForm] postForPublish targets SUMMARY:', postForPublish.targets?.map(t => ({ 
-        id: t.id, 
-        type: t.type, 
-        platform: t.platform,
-        provider: t.provider
-      })) || 'NULL');
+      // ✅ ИСПРАВЛЕНИЕ: Используем postData напрямую, а не currentPost
+      // currentPost может содержать старые данные из предыдущего рендера
+      const postForPublish = postData;
       
-      // ✅ ОТЛАДКА: Раскрываем первый target полностью
-      if (postForPublish.targets && postForPublish.targets.length > 0) {
-        console.log('[PostForm] ПЕРВЫЙ target ВСЕ ПОЛЯ:', JSON.stringify(postForPublish.targets[0], null, 2));
-      }
-
-      // Гарантируем, что пост сохранён в postsMap перед публикацией
-      // Ждем небольшой таймаут для завершения асинхронных setState
-      await new Promise(resolve => setTimeout(resolve, 100));
-
-      // ДЕБАГ: Проверяем targets ДО передачи в AppContext функции
-      console.log('[PostForm] postForPublish.targets ДО передачи в AppContext:', {
+      // Обновляем существующий пост в AppContext (savedPostId гарантированно существует)
+      updateCurrentPost(postData, savedPostId);
+      
+      console.log('[PostForm] postForPublish targets для публикации:', {
         count: postForPublish.targets?.length || 0,
         platforms: postForPublish.targets?.map(t => `"${t.platform}"`).join(', ') || 'нет targets'
       });
       if (postForPublish.targets && postForPublish.targets.length > 0) {
-        console.log('[PostForm] Первый target ДО передачи в AppContext:', JSON.stringify(postForPublish.targets[0]));
+        console.log('[PostForm] Первый target:', { id: postForPublish.targets[0].id, type: postForPublish.targets[0].type, platform: postForPublish.targets[0].platform });
       }
+
+      // ✅ БЕЗ таймаута - используем данные напрямую
+      // Не нужно ждать завершения setState, передаём свежие данные
 
       // Явно синхронизируем посты с scheduler перед публикацией
       console.log('[PostForm] Синхронизация с scheduler перед публикацией...');
       await syncPostsWithScheduler();
       console.log('[PostForm] Синхронизация завершена');
 
-      // Публикуем пост в VK, Telegram, OK и MAX, передавая данные поста
-      const vkResult = await vkPublish(savedPostId, postForPublish);
-      const tgResult = await telegramPublish(savedPostId, postForPublish);
-      const okResult = await okPublish(savedPostId, postForPublish);
-      const maxResult = await maxPublish(savedPostId, postForPublish);
+      // ✅ Проверяем, какие платформы выбраны для публикации
+      // Фильтруем targets по платформам
+      const hasVkTargets = postForPublish.targets.some(t => t.platform === 'vk');
+      const hasTelegramTargets = postForPublish.targets.some(t => t.platform === 'telegram');
+      const hasOkTargets = postForPublish.targets.some(t => t.platform === 'ok');
+      const hasMaxTargets = postForPublish.targets.some(t => t.platform === 'max');
+
+      console.log('[PostForm] Выбранные платформы для публикации:', {
+        vk: hasVkTargets,
+        telegram: hasTelegramTargets,
+        ok: hasOkTargets,
+        max: hasMaxTargets
+      });
+
+      // ✅ Вызываем функции публикации только для выбранных платформ
+      const platformResults = {};
+
+      if (hasVkTargets) {
+        console.log('[PostForm] Запуск публикации в VK...');
+        platformResults.vk = await vkPublish(savedPostId, postForPublish);
+      } else {
+        console.log('[PostForm] VK пропущен - нет выбранных targets');
+        platformResults.vk = null;
+      }
+
+      if (hasTelegramTargets) {
+        console.log('[PostForm] Запуск публикации в Telegram...');
+        platformResults.telegram = await telegramPublish(savedPostId, postForPublish);
+      } else {
+        console.log('[PostForm] Telegram пропущен - нет выбранных targets');
+        platformResults.telegram = null;
+      }
+
+      if (hasOkTargets) {
+        console.log('[PostForm] Запуск публикации в OK...');
+        platformResults.ok = await okPublish(savedPostId, postForPublish);
+      } else {
+        console.log('[PostForm] OK пропущен - нет выбранных targets');
+        platformResults.ok = null;
+      }
+
+      if (hasMaxTargets) {
+        console.log('[PostForm] Запуск публикации в MAX...');
+        platformResults.max = await maxPublish(savedPostId, postForPublish);
+      } else {
+        console.log('[PostForm] MAX пропущен - нет выбранных targets');
+        platformResults.max = null;
+      }
 
       // Детализированный анализ результатов публикации
-      const platformResults = {
-        vk: vkResult,
-        telegram: tgResult,
-        ok: okResult,
-        max: maxResult
-      };
+      // platformResults уже заполнен выше
 
-      // Проверяем наличие детализированных результатов
-      const hasDetailedResults = Object.values(platformResults).some(r => r.summary);
+      // Проверяем наличие детализированных результатов (игнорируем null для пропущенных платформ)
+      const hasDetailedResults = Object.values(platformResults).some(r => r?.summary?.success);
 
       // Формируем сообщение о результатах
       let successMessage = '';
@@ -782,16 +838,35 @@ function PostForm() {
             hasAnySuccess = true;
             errorMessage += `${platformName}: ${failure} из ${total} не удалось\n`;
           } else {
+            // ✅ ИСПРАВЛЕНИЕ: Используем детальные ошибки из result.summary.details
+            let errorDetail = result.error || 'Неизвестная ошибка';
+            
+            // Если есть детальные ошибки по target, показываем их
+            if (result.summary?.details && result.summary.details.length > 0) {
+              const details = result.summary.details.map(d => 
+                `  - ${d.targetId} (${d.targetType}): ${d.error || d.code || 'Неизвестная ошибка'}`
+              ).join('\n');
+              errorDetail = `${result.error}\n${details}`;
+            }
+            
             platformMessages.push(`❌ ${platformName}: все ${total} публикаций не удались`);
-            errorMessage += `${platformName}: ${result.error || 'Неизвестная ошибка'}\n`;
+            errorMessage += `${platformName}:\n${errorDetail}\n`;
           }
         } else if (result.success) {
           // Обратная совместимость для старого формата
           platformMessages.push(`✅ ${platformName}: успешно опубликовано`);
           hasAnySuccess = true;
         } else {
+          // ✅ ИСПРАВЛЕНИЕ: Используем детальные ошибки из result
+          let errorDetail = result.error || 'Неизвестная ошибка';
+          
+          // Если есть код ошибки, добавляем его
+          if (result.code) {
+            errorDetail = `${result.error} (код: ${result.code})`;
+          }
+          
           platformMessages.push(`❌ ${platformName}: ошибка публикации`);
-          errorMessage += `${platformName}: ${result.error || 'Неизвестная ошибка'}\n`;
+          errorMessage += `${platformName}:\n${errorDetail}\n`;
         }
       }
 
@@ -802,19 +877,37 @@ function PostForm() {
         hasAnySuccess
       });
 
+      // Проверяем, были ли вообще попытки публикации (не все платформы пропущены)
+      const hasAnyPublishAttempt = Object.values(platformResults).some(r => r !== null);
+
       if (hasAnySuccess) {
         successMessage = `Пост успешно опубликован!\n\n${platformMessages.join('\n')}`;
-        alert(successMessage);
+        toast.success(successMessage);
         // Сбрасываем текущий пост ТОЛЬКО после завершения всех publish операций
         resetCurrentPost();
         // Возвращаемся в планировщик
         setCurrentScreen('planner');
+      } else if (!hasAnyPublishAttempt) {
+        // Все платформы пропущены - не должно происходить, так как есть проверка selectedTargets.length === 0
+        toast.warning('Не выбраны платформы для публикации');
+        console.error('[PostForm] Не выбраны платформы для публикации');
       } else {
-        alert(`Ошибка публикации:\n${errorMessage.trim()}`);
-        console.error('[PostForm] Ошибка публикации:', platformResults);
+        // Были попытки публикации, но все не удались
+        toast.error(`Ошибка публикации:\n${errorMessage.trim()}`);
+        console.error('[PostForm] Ошибка публикации:', JSON.stringify(platformResults, null, 2));
       }
     } catch (error) {
-      alert(`Ошибка: ${error.message}`);
+      // ✅ ИСПРАВЛЕНИЕ: Детальное отображение ошибок
+      let errorDetail = error.message || 'Неизвестная ошибка';
+      
+      // Если есть stack trace, логируем его
+      if (error.stack) {
+        console.error('[PostForm] Stack trace:', error.stack);
+      }
+      
+      // Формируем детальное сообщение об ошибке
+      const errorMessage = `Ошибка публикации:\n${errorDetail}\n\nПодробности:\n${error.stack || 'Нет дополнительной информации'}`;
+      toast.error(errorMessage);
       console.error('[PostForm] Ошибка при публикации:', error);
     } finally {
       setIsPublishing(false);

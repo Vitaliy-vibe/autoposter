@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import VKAuthStatus from './VKAuthStatus';
 import OKAuthStatus from './OKAuthStatus';
 import MaxAuthStatus from './MaxAuthStatus';
+import TelegramAuthStatus from './TelegramAuthStatus';
 import './Settings.css';
 
 function Settings() {
@@ -20,6 +21,7 @@ function Settings() {
         <div className="settings-section">
           <h3>Социальные сети</h3>
           <VKAuthStatus />
+          <TelegramAuthStatus />
           <OKAuthStatus />
           <MaxAuthStatus />
         </div>

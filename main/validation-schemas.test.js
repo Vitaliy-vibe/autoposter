@@ -89,12 +89,9 @@ describe('Validation Schemas', () => {
       expect(result.details).toBeDefined();
     });
 
-    it('должен отклонять attachment без обязательных полей', () => {
-      const attachment = {
-        id: '123',
-        type: 'image'
-      };
-      
+    it('должен отклонять attachment без обязательных полей (id и type)', () => {
+      const attachment = { name: 'file.jpg' };
+
       const result = validate(attachmentSchema, attachment);
       expect(result.success).toBe(false);
       expect(result.details).toBeDefined();
@@ -518,28 +515,28 @@ describe('Validation Schemas', () => {
       expect(result.details[0]).toHaveProperty('message');
     });
 
-    it('должен удалять неизвестные поля', () => {
-      const data = { 
-        id: '123', 
-        type: 'image', 
-        url: 'https://example.com/image.jpg', 
+    it('должен удалять неизвестные поля (stripUnknown: true)', () => {
+      const data = {
+        id: '123',
+        type: 'image',
+        url: 'https://example.com/image.jpg',
         path: '/home/user/image.jpg',
         name: 'image.jpg',
         unknownField: 'should be removed'
       };
       const result = validate(attachmentSchema, data);
-      
+
       expect(result.success).toBe(true);
-      // stripUnknown теперь по умолчанию false, поэтому неизвестные поля сохраняются
-      expect(result.value.unknownField).toBe('should be removed');
+      expect(result.value.unknownField).toBeUndefined();
     });
 
-    it('должен возвращать все ошибки при abortEarly: false', () => {
+    it('должен возвращать ошибку при отсутствии type', () => {
       const data = { id: '123' };
       const result = validate(attachmentSchema, data);
-      
+
       expect(result.success).toBe(false);
-      expect(result.details.length).toBeGreaterThan(1);
+      expect(result.details.length).toBeGreaterThan(0);
+      expect(result.details[0]).toHaveProperty('field');
     });
   });
 });

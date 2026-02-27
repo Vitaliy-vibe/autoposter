@@ -5,6 +5,7 @@ node_modules/
 
 # Testing
 /coverage
+/tests
 
 # Production
 /build
@@ -37,3 +38,4 @@ main/vk-config.js
 *.swp
 *.swo
 *~
+node_modules/

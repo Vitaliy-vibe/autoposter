@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { TARGET_TYPES } from '../utils/target-types';
 import './Socials.css';
 
 /**
@@ -729,7 +730,7 @@ function Socials() {
                           <div className="social-target-info">
                             <p className="social-target-name">{target.name}</p>
                             <p className="social-target-type">
-                              {target.type === 'tg_channel' ? 'Канал' : 'Группа'}
+                              {target.type === TARGET_TYPES.TELEGRAM_CHANNEL ? 'Канал' : 'Группа'}
                             </p>
                           </div>
                           <button
@@ -1067,7 +1068,7 @@ function Socials() {
                           <div className="social-target-info">
                             <p className="social-target-name">{target.name}</p>
                             <p className="social-target-type">
-                              {target.type === 'max_bot' ? 'Бот' : target.type === 'max_channel' ? 'Канал' : 'Чат'}
+                              {target.type === TARGET_TYPES.MAX_BOT ? 'Бот' : target.type === TARGET_TYPES.MAX_GROUP ? 'Группа' : 'Чат'}
                             </p>
                           </div>
                           <button

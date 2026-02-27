@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { MediaStoreProvider } from './context/MediaStoreContext';
+import { ToastProvider } from './context/ToastContext';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
@@ -13,9 +14,18 @@ import './App.css';
 
 function AppContent() {
   const { currentScreen, appInfo, setAppInfo } = useApp();
+  
+  // ✅ Защита от StrictMode двойного рендера
+  const isMounted = useRef(false);
 
   useEffect(() => {
-    // Логирование инициализации
+    // ✅ Пропускаем повторный вызов в StrictMode
+    if (isMounted.current) {
+      console.log('[App] Пропускаем дублирующий рендер (StrictMode)');
+      return;
+    }
+    isMounted.current = true;
+    
     console.log('[App] Компонент App смонтирован');
     console.log('[App] Платформа:', isElectron() ? 'Electron' : isVkMiniApp() ? 'VK Mini App' : isOkMiniApp() ? 'OK Mini App' : 'Браузер');
 
@@ -92,7 +102,9 @@ function App() {
   return (
     <AppProvider>
       <MediaStoreProvider>
-        <AppContent />
+        <ToastProvider>
+          <AppContent />
+        </ToastProvider>
       </MediaStoreProvider>
     </AppProvider>
   );
